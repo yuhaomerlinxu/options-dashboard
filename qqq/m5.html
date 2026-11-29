@@ -21,7 +21,7 @@ header{padding:10px 12px 8px;border-bottom:1px solid #1c2533}
 #note{font-size:12px;color:#b7c3d1;margin-top:6px}
 #chartwrap{position:relative;height:54vh;min-height:340px;max-height:720px;border-bottom:1px solid #1c2533}
 #ch{width:100%;height:100%}
-#ov{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;overflow:hidden}
+#ov{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;overflow:visible;z-index:5}
 #ov .box{position:absolute;background:rgba(140,110,200,0.16);border:1px solid rgba(170,140,230,0.45)}
 #ov .boxlab{position:absolute;font-size:11px;color:#d4c4ff;background:rgba(11,15,23,0.72);padding:1px 6px;border-radius:4px;white-space:nowrap}
 #ov .pclab{position:absolute;font-size:11px;color:#8b98a9;background:rgba(11,15,23,0.72);padding:1px 6px;border-radius:4px;white-space:nowrap;transform:translateY(-50%)}
@@ -43,7 +43,7 @@ header{padding:10px 12px 8px;border-bottom:1px solid #1c2533}
 .rbox .r{font-size:18px;font-weight:700}
 .rbox .subr{font-size:11px;color:#8b98a9}
 .up{color:#26a69a}.dn{color:#ef5350}.neu{color:#c9a227}
-footer{font-size:11px;color:#6b7686;padding:10px 12px 56px;line-height:1.65}
+footer{font-size:11px;color:#6b7686;padding:10px 12px 80px;line-height:1.65}
 nav.bot{position:fixed;bottom:0;left:0;right:0;z-index:99;font-size:12px;background:#0b0f17ee;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #1c2533;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
 nav.bot a{color:#9cf;margin-right:12px}
 nav.bot a.here{color:#fff;font-weight:700}
@@ -101,8 +101,8 @@ const chart=LightweightCharts.createChart(chEl,{
   autoSize:true,
   layout:{background:{color:'#0b0f17'},textColor:'#aab4c0',fontSize:11},
   grid:{vertLines:{color:'#141b26'},horzLines:{color:'#141b26'}},
-  rightPriceScale:{borderColor:'#1c2533',scaleMargins:{top:0.08,bottom:0.08}},
-  timeScale:{borderColor:'#1c2533',timeVisible:true,secondsVisible:false,rightOffset:4},
+  rightPriceScale:{borderColor:'#1c2533',scaleMargins:{top:0.10,bottom:0.14}},
+  timeScale:{borderColor:'#1c2533',timeVisible:true,secondsVisible:false,rightOffset:4,tickMarkFormatter:t=>fmtAxis(t)},
   crosshair:{mode:0},
   localization:{locale:'zh-CN',timeFormatter:t=>fmtAxis(t)},
   handleScale:{axisPressedMouseMove:true},
@@ -192,7 +192,11 @@ function placeOverlays(){
       m.className='mark'+(s.held?' held':'');
       m.style.background=PAL[(s.n-1)%PAL.length];
       m.style.left=p.x+'px';
-      m.style.top=(s.side==='long'?p.y+8:p.y-30)+'px';
+      const h=ov.clientHeight||400;
+      let top=s.side==='long'?p.y+8:p.y-30;
+      if(top+22>h-8) top=p.y-30;
+      if(top<4) top=p.y+8;
+      m.style.top=top+'px';
       m.textContent=s.n;
       m.title=s.title+' · 第'+s.bar+'根';
       m.addEventListener('click',()=>{SEL=s.n;renderCards();placeOverlays();drawRLines();});
@@ -311,8 +315,11 @@ function draw(d){
   if(fitOnce){ chart.timeScale().fitContent(); fitOnce=false; }
   renderCards();
   drawRLines();
-  // overlay after layout
-  requestAnimationFrame(()=>{placeOverlays();});
+  const place=()=>placeOverlays();
+  requestAnimationFrame(place);
+  setTimeout(place, 50);
+  setTimeout(place, 250);
+  setTimeout(place, 800);
 }
 
 async function load(){
@@ -340,13 +347,14 @@ async function load(){
   timer=setTimeout(load, live?15000:300000);
 }
 function setSym(s){ SYM=s; document.getElementById('bQQQ').classList.toggle('on',s==='QQQ'); document.getElementById('bSPY').classList.toggle('on',s==='SPY'); fitOnce=true; SEL=null; load(); }
-function setMode(m){ MODE=m; document.getElementById('bRev').classList.toggle('on',m==='rev'); document.getElementById('bRule').classList.toggle('on',m==='rule'); if(DATA) draw(DATA); }
+function setMode(m){ MODE=m; document.getElementById('bRev').classList.toggle('on',m==='rev'); document.getElementById('bRule').classList.toggle('on',m==='rule'); chart.applyOptions({localization:{timeFormatter:t=>fmtAxis(t)},timeScale:{tickMarkFormatter:t=>fmtAxis(t)}}); if(DATA) draw(DATA); }
 document.getElementById('bQQQ').onclick=()=>setSym('QQQ');
 document.getElementById('bSPY').onclick=()=>setSym('SPY');
 document.getElementById('bRev').onclick=()=>setMode('rev');
 document.getElementById('bRule').onclick=()=>setMode('rule');
 document.getElementById('dt').addEventListener('change',e=>{ DAY=e.target.value; fitOnce=true; SEL=null; load(); });
 chart.timeScale().subscribeVisibleLogicalRangeChange(()=>placeOverlays());
+chart.timeScale().subscribeVisibleTimeRangeChange(()=>placeOverlays());
 new ResizeObserver(()=>placeOverlays()).observe(chEl);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) load(); });
 const usp=new URLSearchParams(location.search);
