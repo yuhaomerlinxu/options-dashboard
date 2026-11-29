@@ -324,6 +324,17 @@ class Mixin:
             except Exception as e:
                 r={'error':str(e)}
             self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8');return
+        if p=='/qqq/m5':self.send(200,open(os.path.join(D,'m5.html'),'rb').read(),'text/html; charset=utf-8');return
+        if p=='/qqq/m5data':
+            qs=parse_qs(urlparse(self.path).query)
+            sy=qs.get('s',['QQQ'])[0]
+            day=(qs.get('d') or [None])[0]
+            try:
+                import m5api
+                r=m5api.payload(sy, day)
+            except Exception as e:
+                r={'ok':False,'error':str(e),'signals':[]}
+            self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8');return
         if p=='/mbot':self.send(200,MPAGE,'text/html; charset=utf-8');return
         if p=='/mbot/data':
             sy=parse_qs(urlparse(self.path).query).get('s',['SPX'])[0]
@@ -375,6 +386,10 @@ def start():
         import echoapi; echoapi.prewarm()
     except Exception as e:
         print('echo prewarm failed:',repr(e),flush=True)
+    try:
+        import m5api; m5api.prewarm()
+    except Exception as e:
+        print('m5 prewarm failed:',repr(e),flush=True)
     try:
         import mbotapi; mbotapi.prewarm()
     except Exception as e:

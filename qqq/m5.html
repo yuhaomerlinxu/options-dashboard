@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>QQQ 5分钟 · 价格行为</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#0b0f17;color:#dfe6ee;font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:#9cf;text-decoration:none}
+header{padding:10px 12px 8px;border-bottom:1px solid #1c2533}
+#title{font-size:17px;font-weight:700;margin:0 0 2px}
+#sub{font-size:13px;color:#c9d4e0;margin:0 0 8px;line-height:1.5}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row input[type=date]{background:#151c27;color:#dfe6ee;border:1px solid #2a3648;border-radius:8px;padding:8px 10px;font-size:15px;min-height:44px;color-scheme:dark}
+.pills{display:flex;border:1px solid #2a3648;border-radius:8px;overflow:hidden}
+.pills button{background:#151c27;color:#9aa8b8;border:0;padding:0 14px;min-height:44px;min-width:52px;font-size:14px}
+.pills button.on{background:#1e3a5f;color:#fff;font-weight:700}
+#st{font-size:12px;color:#8b98a9;margin-left:auto}
+#note{font-size:12px;color:#b7c3d1;margin-top:6px}
+#chartwrap{position:relative;height:54vh;min-height:340px;max-height:720px;border-bottom:1px solid #1c2533}
+#ch{width:100%;height:100%}
+#ov{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;overflow:hidden}
+#ov .box{position:absolute;background:rgba(140,110,200,0.16);border:1px solid rgba(170,140,230,0.45)}
+#ov .boxlab{position:absolute;font-size:11px;color:#d4c4ff;background:rgba(11,15,23,0.72);padding:1px 6px;border-radius:4px;white-space:nowrap}
+#ov .pclab{position:absolute;font-size:11px;color:#8b98a9;background:rgba(11,15,23,0.72);padding:1px 6px;border-radius:4px;white-space:nowrap;transform:translateY(-50%)}
+#ov .mark{position:absolute;width:22px;height:22px;margin-left:-11px;border-radius:50%;text-align:center;line-height:22px;font-size:12px;font-weight:700;color:#0b0f17;pointer-events:auto;cursor:pointer}
+#ov .mark.held{opacity:0.45;filter:grayscale(.3)}
+#ov .alert{position:absolute;background:#f5e7a3;color:#1a1400;font-size:11px;line-height:1.35;padding:5px 8px;border-radius:4px;box-shadow:0 2px 8px #0007;white-space:nowrap;pointer-events:none}
+.legend{font-size:11px;color:#8b98a9;padding:6px 12px 0}
+.legend i{display:inline-block;width:12px;height:2px;vertical-align:middle;margin:0 4px 0 10px}
+#cards{padding:8px 12px 8px;display:flex;flex-direction:column;gap:8px}
+.card{display:flex;gap:10px;align-items:flex-start;background:#121826;border:1px solid #1c2533;border-radius:10px;padding:10px 12px;min-height:64px}
+.card.on{border-color:#5b9cff}
+.card.held{opacity:0.72}
+.num{flex:0 0 28px;width:28px;height:28px;border-radius:50%;text-align:center;line-height:28px;font-weight:700;color:#0b0f17;margin-top:2px}
+.card .body{flex:1;min-width:0}
+.card .hd{font-weight:700;margin:0 0 2px}
+.card .meta{font-size:12px;color:#8b98a9;margin:0 0 4px}
+.card p{margin:0;font-size:13px;color:#c9d4e0}
+.rbox{flex:0 0 auto;text-align:right;font-variant-numeric:tabular-nums}
+.rbox .r{font-size:18px;font-weight:700}
+.rbox .subr{font-size:11px;color:#8b98a9}
+.up{color:#26a69a}.dn{color:#ef5350}.neu{color:#c9a227}
+footer{font-size:11px;color:#6b7686;padding:10px 12px 56px;line-height:1.65}
+nav.bot{position:fixed;bottom:0;left:0;right:0;z-index:99;font-size:12px;background:#0b0f17ee;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #1c2533;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+nav.bot a{color:#9cf;margin-right:12px}
+nav.bot a.here{color:#fff;font-weight:700}
+.empty{padding:24px 12px;color:#8b98a9;text-align:center}
+@media (min-width:900px){ #chartwrap{height:62vh} }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">QQQ 5分钟 · 价格行为复盘</h1>
+  <p id="sub">加载中…</p>
+  <div class="row">
+    <input type="date" id="dt" aria-label="交易日">
+    <div class="pills" role="tablist" aria-label="品种">
+      <button type="button" id="bQQQ" class="on">QQQ</button>
+      <button type="button" id="bSPY">SPY</button>
+    </div>
+    <div class="pills" role="tablist" aria-label="视图">
+      <button type="button" id="bRev" class="on">复盘</button>
+      <button type="button" id="bRule">规则</button>
+    </div>
+    <span id="st"></span>
+  </div>
+  <div id="note"></div>
+</header>
+<div id="chartwrap"><div id="ch"></div><div id="ov"></div></div>
+<div class="legend">
+  <i style="background:#e6c35c"></i>EMA20
+  <i style="background:#8b98a9;border-top:2px dashed #8b98a9;height:0;width:16px"></i>EMA120（高周期）
+  <i style="background:#8b98a9;border-top:2px dashed #8b98a9;height:0;width:16px"></i>昨收
+  <span id="lgextra"></span>
+</div>
+<div id="cards"></div>
+<footer>
+  事后复盘与规则参考，不构成投资建议。规则参考，不是交易指令。<br>
+  数据源：长桥 Longbridge 实时 5 分钟K线（仅常规交易时段，美东 09:30–16:00；半天交易日 09:30–13:00）。图上时间为美东时间，状态栏为北京时间（UTC+8）。入场与止损按收盘后的规则在下一根K线触发，R 值为事后统计。规则说明见仓库 <code>qqq/M5_PRICE_ACTION_RULES.md</code>（m5-pa-v1）。
+</footer>
+<nav class="bot">
+  <a href="/">期权看板</a>
+  <a href="/qqq">QQQ实时</a>
+  <a href="/qqq/m15">QQQ/SPX 15分</a>
+  <a href="/qqq/m5" class="here">价格行为 5分</a>
+  <a href="/echo?s=QQQ">QQQ/SPX 5分</a>
+  <a href="/mbot?s=SPX">mBOT 5分</a>
+  <a href="/qqq/chart?s=QQQ">关键点位</a>
+  <a href="/qqq/radar">期权雷达</a>
+</nav>
+<script src="/qqq/static/lwc.js"></script>
+<script>
+const PAL=['#5b9cff','#26a69a','#e6c35c','#ef9a76','#c8a2ff','#ef5350','#7dd3c0'];
+let SYM='QQQ', DAY='', MODE='rev', DATA=null, SEL=null, timer=null, fitOnce=true;
+const chEl=document.getElementById('ch');
+const ov=document.getElementById('ov');
+const chart=LightweightCharts.createChart(chEl,{
+  autoSize:true,
+  layout:{background:{color:'#0b0f17'},textColor:'#aab4c0',fontSize:11},
+  grid:{vertLines:{color:'#141b26'},horzLines:{color:'#141b26'}},
+  rightPriceScale:{borderColor:'#1c2533',scaleMargins:{top:0.08,bottom:0.08}},
+  timeScale:{borderColor:'#1c2533',timeVisible:true,secondsVisible:false,rightOffset:4},
+  crosshair:{mode:0},
+  localization:{locale:'zh-CN',timeFormatter:t=>fmtAxis(t)},
+  handleScale:{axisPressedMouseMove:true},
+  handleScroll:{vertTouchDrag:false}
+});
+const cs=chart.addCandlestickSeries({upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
+const e20=chart.addLineSeries({color:'#e6c35c',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+const e120=chart.addLineSeries({color:'#8b98a9',lineWidth:1,lineStyle:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+const rLines=[]; // reused line series for entry/stop/1R/2R
+function mkLine(color, dashed){
+  return chart.addLineSeries({color,lineWidth:dashed?1:2,lineStyle:dashed?2:0,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+}
+let pcLine=null;
+function fmtET(t, opt){
+  return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',...opt}).format(new Date(t*1000));
+}
+function fmtHM(t){
+  const p=fmtET(t,{hour:'2-digit',minute:'2-digit',hour12:false});
+  return p;
+}
+function fmtAxis(t){
+  if(MODE==='rev' && DATA && DATA.session_open_t){
+    const n=Math.floor((t-DATA.session_open_t)/300)+1;
+    if(n>=1 && n<=(DATA.n_bars||78)) return String(n);
+  }
+  return fmtHM(t);
+}
+function rTxt(v){
+  if(v==null) return '—';
+  const s=(v>=0?'+':'')+v.toFixed(1)+'R';
+  return s;
+}
+function rClass(v){ return v==null?'neu':(v>=0?'up':'dn'); }
+function barTime(b){ return b.t; }
+
+function clearOverlays(){ ov.innerHTML=''; }
+function xy(t, price){
+  const x=chart.timeScale().timeToCoordinate(t);
+  const y=cs.priceToCoordinate(price);
+  if(x==null||y==null) return null;
+  return {x,y};
+}
+function placeOverlays(){
+  clearOverlays();
+  if(!DATA||!DATA.bars||!DATA.bars.length) return;
+  const bars=DATA.bars;
+  const first=bars[0].t, last=bars[bars.length-1].t;
+  if(DATA.range){
+    const a=xy(DATA.range.t_start, DATA.range.high);
+    const b=xy(DATA.range.t_end, DATA.range.low);
+    if(a&&b){
+      const d=document.createElement('div');
+      d.className='box';
+      d.style.left=Math.min(a.x,b.x)+'px';
+      d.style.top=Math.min(a.y,b.y)+'px';
+      d.style.width=Math.max(8,Math.abs(b.x-a.x))+'px';
+      d.style.height=Math.max(8,Math.abs(b.y-a.y))+'px';
+      ov.appendChild(d);
+      const lab=document.createElement('div');
+      lab.className='boxlab';
+      lab.textContent=DATA.range.label;
+      lab.style.left=Math.min(a.x,b.x)+4+'px';
+      lab.style.top=Math.min(a.y,b.y)-18+'px';
+      ov.appendChild(lab);
+    }
+  }
+  if(DATA.prior_close!=null){
+    const p=xy(last, DATA.prior_close);
+    if(p){
+      const lab=document.createElement('div');
+      lab.className='pclab';
+      lab.textContent='昨收 '+DATA.prior_close+(DATA.gap_pct!=null&&DATA.gap_pct<0?'（缺口上沿）':'');
+      lab.style.right='56px';
+      lab.style.top=p.y+'px';
+      ov.appendChild(lab);
+    }
+  }
+  const sigs=DATA.signals||[];
+  sigs.forEach((s,i)=>{
+    const bar=bars[s.bar-1];
+    if(!bar) return;
+    const yPrice=s.side==='long'?bar.l:bar.h;
+    const p=xy(bar.t, yPrice);
+    if(!p) return;
+    if(MODE==='rev' || s.pushed){
+      const m=document.createElement('div');
+      m.className='mark'+(s.held?' held':'');
+      m.style.background=PAL[(s.n-1)%PAL.length];
+      m.style.left=p.x+'px';
+      m.style.top=(s.side==='long'?p.y+8:p.y-30)+'px';
+      m.textContent=s.n;
+      m.title=s.title+' · 第'+s.bar+'根';
+      m.addEventListener('click',()=>{SEL=s.n;renderCards();placeOverlays();drawRLines();});
+      ov.appendChild(m);
+    }else if(MODE==='rule' && s.held){
+      // gray held labels are also LWC markers; skip extra HTML
+    }
+    if(MODE==='rule' && s.pushed){
+      const a=document.createElement('div');
+      a.className='alert';
+      a.textContent='ALERT '+s.time_et+' tier '+s.tier+' · score '+s.score+'  entry '+s.entry+' / stop '+s.stop;
+      const ep=xy(bar.t, s.entry);
+      if(ep){
+        a.style.left=Math.min(ep.x+8, ov.clientWidth-220)+'px';
+        a.style.top=Math.max(8, ep.y-48)+'px';
+        ov.appendChild(a);
+      }
+    }
+  });
+}
+function drawRLines(){
+  rLines.forEach(ls=>ls.setData([]));
+  if(MODE!=='rule' || !DATA) return;
+  const bars=DATA.bars||[];
+  const lastT=bars.length?bars[bars.length-1].t:null;
+  const pushed=(DATA.signals||[]).filter(s=>s.pushed);
+  let li=0;
+  function nextLine(color, dashed){
+    if(li>=rLines.length) rLines.push(mkLine(color,dashed));
+    else {
+      rLines[li].applyOptions({color,lineStyle:dashed?2:0,lineWidth:dashed?1:2});
+    }
+    return rLines[li++];
+  }
+  pushed.forEach(s=>{
+    const t0=bars[s.bar-1] && bars[s.bar-1].t;
+    if(t0==null||lastT==null) return;
+    const highlight=SEL==null||SEL===s.n;
+    const a=highlight?1:0.35;
+    const pts=t=>{return [{time:t0,value:t},{time:lastT,value:t}];};
+    nextLine(highlight?'#f5e7a3':`rgba(245,231,163,${a})`, false).setData(pts(s.entry));
+    nextLine(highlight?'#ef5350':`rgba(239,83,80,${a})`, false).setData(pts(s.stop));
+    nextLine(highlight?'#26a69a':`rgba(38,166,154,${a})`, true).setData(pts(s.r1));
+    nextLine(highlight?'#26a69a':`rgba(38,166,154,${a})`, true).setData(pts(s.r2));
+  });
+}
+function setPC(price){
+  if(pcLine){ try{cs.removePriceLine(pcLine);}catch(e){} pcLine=null; }
+  if(price==null) return;
+  pcLine=cs.createPriceLine({price,color:'#8b98a9',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'昨收'});
+}
+function renderCards(){
+  const el=document.getElementById('cards');
+  if(!DATA){el.innerHTML='';return;}
+  if(!DATA.ok){el.innerHTML='<div class="empty">'+(DATA.error||'加载失败')+'</div>';return;}
+  const sigs=DATA.signals||[];
+  if(!sigs.length){el.innerHTML='<div class="empty">这一天没有达到分数线的规则信号。</div>';return;}
+  el.innerHTML=sigs.map(s=>{
+    const on=SEL===s.n?' on':'';
+    const held=s.held?' held':'';
+    const main = s.stopped ? s.realized_r : (s.max_r!=null?s.max_r:s.realized_r);
+    const label = s.stopped ? '实现' : (s.max_r!=null?'最大':'实现');
+    const extra = [];
+    if(s.first_wave_r!=null && !s.stopped) extra.push('第一波 '+rTxt(s.first_wave_r));
+    if(s.realized_r!=null && !s.stopped) extra.push('收盘 '+rTxt(s.realized_r));
+    if(s.held) extra.push('冷却未推送');
+    const exp=(s.explain||[]).map(x=>'<p>'+esc(x)+'</p>').join('');
+    return `<div class="card${on}${held}" data-n="${s.n}">
+      <div class="num" style="background:${PAL[(s.n-1)%PAL.length]}">${s.n}</div>
+      <div class="body">
+        <div class="hd">${esc(s.title)} · ${s.side==='long'?'做多':'做空'}</div>
+        <div class="meta">第 ${s.bar} 根　${s.time_et} 美东　${s.pushed?'已推送':'未推送'}　tier ${s.tier}　score ${s.score}${s.fill_bar?('　成交于第 '+s.fill_bar+' 根'):''}</div>
+        ${exp}
+      </div>
+      <div class="rbox">
+        <div class="r ${rClass(main)}">${rTxt(main)}</div>
+        <div class="subr">${label}${extra.length?' · '+extra.join(' · '):''}</div>
+      </div>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.card').forEach(c=>{
+    c.addEventListener('click',()=>{SEL=Number(c.dataset.n);renderCards();placeOverlays();drawRLines();});
+  });
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));}
+
+function draw(d){
+  DATA=d;
+  const bars=d.bars||[];
+  document.getElementById('title').textContent=d.title|| (SYM+' 5分钟 · 价格行为复盘');
+  document.title=(d.title|| (SYM+' 5分钟')).replace(' · 价格行为复盘','');
+  document.getElementById('sub').textContent=d.ok ? (d.subtitle||'') : (d.error||'加载失败');
+  const notes=[];
+  if(d.gap_note) notes.push(d.gap_note);
+  if(d.ok && d.prior_close!=null) notes.push('昨收 '+d.prior_close+(d.gap_pct!=null?('　跳空 '+(d.gap_pct>=0?'+':'')+d.gap_pct+'%'):''));
+  if(d.last!=null) notes.push('收盘 '+d.last);
+  if(d.high!=null&&d.low!=null) notes.push('高/低 '+d.high+' / '+d.low);
+  if(d.half_day) notes.push('当天为半天交易（13:00 美东收盘）');
+  if(d.pushed_n!=null) notes.push('规则：推送 '+d.pushed_n+' 个，冷却未推送 '+d.held_n+' 个。仅供参考，不是交易指令');
+  document.getElementById('note').textContent=notes.join('　');
+  const lg=document.getElementById('lgextra');
+  lg.textContent = MODE==='rev' ? '　横轴为K线序号（09:30=1）' : '　横轴为美东时间';
+  if(!bars.length){ cs.setData([]); e20.setData([]); e120.setData([]); setPC(null); clearOverlays(); renderCards(); return; }
+  cs.setData(bars.map(b=>({time:b.t,open:b.o,high:b.h,low:b.l,close:b.c})));
+  e20.setData(bars.filter(b=>b.e20!=null).map(b=>({time:b.t,value:b.e20})));
+  e120.setData(bars.filter(b=>b.e120!=null).map(b=>({time:b.t,value:b.e120})));
+  const marks=[];
+  (d.signals||[]).forEach(s=>{
+    const bar=bars[s.bar-1]; if(!bar) return;
+    if(MODE==='rule' && s.held){
+      marks.push({time:bar.t, position:s.side==='long'?'belowBar':'aboveBar', color:'#6b7686', shape:s.side==='long'?'arrowUp':'arrowDown', text:'held '+s.score});
+    }
+  });
+  cs.setMarkers(marks);
+  setPC(d.prior_close);
+  if(fitOnce){ chart.timeScale().fitContent(); fitOnce=false; }
+  renderCards();
+  drawRLines();
+  // overlay after layout
+  requestAnimationFrame(()=>{placeOverlays();});
+}
+
+async function load(){
+  const q=new URLSearchParams();
+  q.set('s',SYM);
+  if(DAY) q.set('d',DAY);
+  try{
+    const res=await fetch('/qqq/m5data?'+q.toString(),{cache:'no-store'});
+    const d=await res.json();
+    if(d.date && !DAY) DAY=d.date;
+    if(d.date){
+      const inp=document.getElementById('dt');
+      if(inp.value!==d.date) inp.value=d.date;
+    }
+    const st=document.getElementById('st');
+    const bj=d.server_time_bj || new Date().toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+    st.textContent='更新于 '+bj+' 北京时间'+(d.live?' · 盘中':(d.forming?' · 当根未收':' · 休市'));
+    draw(d);
+  }catch(e){
+    document.getElementById('sub').textContent='加载失败，稍后重试';
+    document.getElementById('st').textContent='加载失败';
+  }
+  clearTimeout(timer);
+  const live=DATA && DATA.live;
+  timer=setTimeout(load, live?15000:300000);
+}
+function setSym(s){ SYM=s; document.getElementById('bQQQ').classList.toggle('on',s==='QQQ'); document.getElementById('bSPY').classList.toggle('on',s==='SPY'); fitOnce=true; SEL=null; load(); }
+function setMode(m){ MODE=m; document.getElementById('bRev').classList.toggle('on',m==='rev'); document.getElementById('bRule').classList.toggle('on',m==='rule'); if(DATA) draw(DATA); }
+document.getElementById('bQQQ').onclick=()=>setSym('QQQ');
+document.getElementById('bSPY').onclick=()=>setSym('SPY');
+document.getElementById('bRev').onclick=()=>setMode('rev');
+document.getElementById('bRule').onclick=()=>setMode('rule');
+document.getElementById('dt').addEventListener('change',e=>{ DAY=e.target.value; fitOnce=true; SEL=null; load(); });
+chart.timeScale().subscribeVisibleLogicalRangeChange(()=>placeOverlays());
+new ResizeObserver(()=>placeOverlays()).observe(chEl);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) load(); });
+const usp=new URLSearchParams(location.search);
+if(usp.get('s')) SYM=usp.get('s').toUpperCase()==='SPY'?'SPY':'QQQ';
+if(usp.get('d')) DAY=usp.get('d');
+document.getElementById('bQQQ').classList.toggle('on',SYM==='QQQ');
+document.getElementById('bSPY').classList.toggle('on',SYM==='SPY');
+load();
+</script>
+</body>
+</html>
