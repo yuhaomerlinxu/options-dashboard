@@ -335,6 +335,15 @@ class Mixin:
             except Exception as e:
                 r={'ok':False,'error':str(e),'signals':[]}
             self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8');return
+        if p=='/qqq/ema':self.send(200,open(os.path.join(D,'ema.html'),'rb').read(),'text/html; charset=utf-8');return
+        if p=='/qqq/emadata':
+            qs=parse_qs(urlparse(self.path).query)
+            try:
+                import emaapi
+                r=emaapi.payload(qs.get('s',['QQQ'])[0],qs.get('tf',['2'])[0])
+            except Exception as e:
+                r={'ok':False,'error':str(e)[:200]}
+            self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8');return
         if p=='/mbot':self.send(200,MPAGE,'text/html; charset=utf-8');return
         if p=='/mbot/data':
             sy=parse_qs(urlparse(self.path).query).get('s',['SPX'])[0]

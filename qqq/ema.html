@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>EMA 9/21/50 · 关键点位</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:#d1d4dc;font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:#9cf;text-decoration:none}
+header{padding:8px 12px;border-bottom:1px solid #1a1a1a}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.pills{display:flex;border:1px solid #2a2e39;border-radius:8px;overflow:hidden}
+.pills button{background:#111;color:#9aa0ad;border:0;padding:0 14px;min-height:40px;min-width:48px;font-size:14px}
+.pills button.on{background:#1e3a5f;color:#fff;font-weight:700}
+#st{font-size:12px;color:#787b86;margin-left:auto}
+.lv{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:#9aa0ad}
+.lv input{background:#111;color:#d1d4dc;border:1px solid #2a2e39;border-radius:6px;padding:7px 8px;font-size:14px;min-width:240px;flex:1;max-width:520px}
+.lv button{background:#111;color:#9cf;border:1px solid #2a2e39;border-radius:6px;padding:0 12px;min-height:34px;font-size:13px}
+#wrap{position:relative;height:68vh;min-height:380px}
+#ch{position:absolute;inset:0}
+#lg{position:absolute;left:8px;top:6px;z-index:5;pointer-events:none;font-size:12px;line-height:1.5;text-shadow:0 0 4px #000}
+#lg .nm{font-size:14px;font-weight:700;color:#d1d4dc}
+#lg span{margin-right:12px}
+.note{font-size:11px;color:#787b86;padding:8px 12px 80px;line-height:1.65}
+.note i{display:inline-block;width:14px;height:0;border-top:2px dotted;vertical-align:middle;margin:0 4px 0 10px}
+nav.bot{position:fixed;bottom:0;left:0;right:0;z-index:99;font-size:12px;background:#000e;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #1a1a1a;overflow-x:auto;white-space:nowrap}
+nav.bot a{color:#9cf;margin-right:12px}
+nav.bot a.here{color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <div class="pills" id="sp"><button data-s="QQQ" class="on">QQQ</button><button data-s="SPY">SPY</button><button data-s="SPX">SPX</button></div>
+    <div class="pills" id="tp"><button data-t="1">1分</button><button data-t="2" class="on">2分</button><button data-t="3">3分</button><button data-t="5">5分</button></div>
+    <span id="st">加载中…</span>
+  </div>
+  <div class="lv">截图点位（蓝色点线，可改）：<input id="shot" inputmode="decimal" placeholder="例如 653.58, 650.22"><button id="save">保存</button><button id="reset">恢复默认</button></div>
+</header>
+<div id="wrap"><div id="ch"></div><div id="lg"></div></div>
+<div class="note" id="note"></div>
+<nav class="bot"><a href="/qqq">QQQ</a><a href="/qqq/m15">QQQ/SPX 15分</a><a href="/qqq/m5">5分价格行为</a><a class="here" href="/qqq/ema">EMA</a><a href="/">看板</a></nav>
+<script src="/qqq/static/lwc.js"></script>
+<script>
+const C={up:'#26a69a',dn:'#ef5350',e9:'#2962ff',e21:'#f23645',e50:'#ffeb3b',shot:'#2196f3',
+  prior:'#b0b3bf',pm:'#ff9800',open:'#e0e0e0',wall_c:'#e91e63',wall_p:'#4caf50',flip:'#ab47bc',pain:'#00bcd4',iv:'#8d6e63'};
+let SYM=localStorage.getItem('ema_sym')||'QQQ', TF=+(localStorage.getItem('ema_tf')||2), DATA=null, lines=[], first=true, timer=null;
+const el=document.getElementById('ch');
+const chart=LightweightCharts.createChart(el,{autoSize:true,
+  layout:{background:{color:'#000000'},textColor:'#787b86',fontSize:11},
+  grid:{vertLines:{color:'#161616'},horzLines:{color:'#161616'}},
+  rightPriceScale:{borderColor:'#2a2e39',scaleMargins:{top:0.12,bottom:0.06}},
+  timeScale:{borderColor:'#2a2e39',timeVisible:true,secondsVisible:false,rightOffset:8},
+  crosshair:{mode:0},localization:{locale:'zh-CN'},handleScale:{axisPressedMouseMove:true},handleScroll:{vertTouchDrag:false}});
+// extended-hours shading (full-height histogram on its own hidden scale)
+const shade=chart.addAreaSeries({priceScaleId:'sh',priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,lineVisible:false,topColor:'rgba(150,100,10,0.24)',bottomColor:'rgba(150,100,10,0.24)',
+  autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:1}})});
+chart.priceScale('sh').applyOptions({scaleMargins:{top:0,bottom:0},visible:false});
+let shotVals=[], ownVals=[];
+const cs=chart.addCandlestickSeries({upColor:C.up,downColor:C.dn,borderVisible:false,wickUpColor:C.up,wickDownColor:C.dn,
+  priceLineStyle:1,priceLineWidth:1,
+  autoscaleInfoProvider:o=>{const r=o();if(!r)return r;let lo=r.priceRange.minValue,hi=r.priceRange.maxValue;
+    for(const v of shotVals.concat(ownVals)){if(v<lo)lo=v;if(v>hi)hi=v;}
+    return {priceRange:{minValue:lo,maxValue:hi},margins:r.margins};}});
+const mk=(c)=>chart.addLineSeries({color:c,lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,title:''});
+const s9=mk(C.e9), s21=mk(C.e21), s50=mk(C.e50);
+const fx=v=>v.toFixed(2);
+function legend(i){
+  if(!DATA)return;const b=DATA.bars[i==null?DATA.bars.length-1:i];if(!b)return;
+  const chg=b.c-DATA.prev_close,pct=chg/DATA.prev_close*100,col=chg>=0?C.up:C.dn;
+  document.getElementById('lg').innerHTML=
+   `<div class="nm">${DATA.name} · ${DATA.tf} · ${DATA.sym==='SPX'?'SPX':(DATA.sym==='QQQ'?'NASDAQ':'NYSE Arca')}</div>`+
+   `<div style="color:${col}"><span>O ${fx(b.o)}</span><span>H ${fx(b.h)}</span><span>L ${fx(b.l)}</span><span>C ${fx(b.c)}</span><span>${chg>=0?'+':''}${fx(chg)} (${pct>=0?'+':''}${pct.toFixed(2)}%)</span></div>`+
+   `<div><span style="color:${C.e9}">EMA 9 close ${fx(b.e9)}</span><span style="color:${C.e21}">EMA 21 close ${fx(b.e21)}</span><span style="color:${C.e50}">EMA 50 close ${fx(b.e50)}</span></div>`;
+}
+chart.subscribeCrosshairMove(p=>{if(!DATA)return;if(!p.time){legend(null);return;}
+  const i=DATA.bars.findIndex(b=>b.tt===p.time);legend(i<0?null:i);});
+function userShot(){const k='ema_shot_'+SYM;const v=localStorage.getItem(k);
+  if(v===null)return (DATA&&DATA.shot_default)||[];
+  return v.split(/[,，\s]+/).map(Number).filter(x=>isFinite(x)&&x>0);}
+function drawLines(){
+  for(const l of lines)cs.removePriceLine(l);lines=[];shotVals=[];ownVals=[];
+  if(!DATA)return;
+  const last=DATA.last;
+  for(const p of userShot()){shotVals.push(p);
+    lines.push(cs.createPriceLine({price:p,color:C.shot,lineWidth:1,lineStyle:1,axisLabelVisible:true,axisLabelColor:C.shot,axisLabelTextColor:'#fff',title:'截图点位'}));}
+  for(const l of DATA.levels){const col=C[l.kind]||'#aaa';
+    if(Math.abs(l.p/last-1)<0.025)ownVals.push(l.p);
+    lines.push(cs.createPriceLine({price:l.p,color:col,lineWidth:1,lineStyle:2,axisLabelVisible:true,axisLabelColor:col,axisLabelTextColor:'#000',title:l.label}));}
+}
+function render(d){
+  DATA=d;
+  const b=d.bars;
+  cs.setData(b.map(x=>({time:x.tt,open:x.o,high:x.h,low:x.l,close:x.c})));
+  s9.setData(b.map(x=>({time:x.tt,value:x.e9})));s21.setData(b.map(x=>({time:x.tt,value:x.e21})));s50.setData(b.map(x=>({time:x.tt,value:x.e50})));
+  shade.setData(b.map(x=>({time:x.tt,value:x.ext?1:0})));
+  const up=d.last>=d.prev_close;
+  cs.applyOptions({priceLineColor:up?C.up:C.dn});
+  drawLines();legend(null);
+  if(first){chart.timeScale().fitContent();first=false;}
+  document.getElementById('st').textContent=`${d.sym} ${d.tf}分 · 最后一根 美东 ${d.last_et} = 北京 ${d.last_bj} · 每10秒刷新`+(d.opt_pending?' · 期权点位计算中…':'');
+  document.getElementById('note').innerHTML=
+   `<i style="border-color:${C.shot}"></i>蓝色点线＝截图点位（默认 QQQ：653.58 / 650.22 / 649.14 / 646.15 / 641.50，可在上方修改，保存在本机浏览器）。`+
+   `虚线为实时计算：昨高/昨低/昨收（日K）、盘前高低、今开、期权看涨/看跌墙（持仓量）、伽马翻转、最大痛点、隐含±1σ（长桥期权链${d.sym==='SPX'?'，SPX 由 SPY 换算':''}）。`+
+   `<br>数据源：长桥 Longbridge 1分钟K线${d.tf>1?'聚合为'+d.tf+'分钟':''}（含盘前/盘后，琥珀底色），EMA 按收盘价、含盘前盘后数据连续计算。横轴为美东时间（北京时间＝美东+13小时，冬令时）。涨跌幅相对前一交易日常规收盘 ${fx(d.prev_close)}。${d.has_ext||d.sym==='SPX'?'':'（当前数据源未返回盘前盘后K线，仅显示常规时段。）'}仅为数据标注。`;
+}
+async function load(){
+  try{const r=await fetch(`/qqq/emadata?s=${SYM}&tf=${TF}`,{cache:'no-store'});const d=await r.json();
+    if(!d.ok){document.getElementById('st').textContent=d.error||'数据获取失败';return;}render(d);}
+  catch(e){document.getElementById('st').textContent='刷新失败，稍后重试';}
+}
+function setShotInput(){const v=localStorage.getItem('ema_shot_'+SYM);
+  document.getElementById('shot').value=v===null?(DATA&&DATA.shot_default?DATA.shot_default.join(', '):''):v;}
+document.getElementById('sp').onclick=e=>{const s=e.target.dataset.s;if(!s)return;SYM=s;localStorage.setItem('ema_sym',s);
+  for(const b of document.querySelectorAll('#sp button'))b.classList.toggle('on',b.dataset.s===s);first=true;DATA=null;load().then(setShotInput);};
+document.getElementById('tp').onclick=e=>{const t=+e.target.dataset.t;if(!t)return;TF=t;localStorage.setItem('ema_tf',t);
+  for(const b of document.querySelectorAll('#tp button'))b.classList.toggle('on',+b.dataset.t===t);first=true;load();};
+document.getElementById('save').onclick=()=>{localStorage.setItem('ema_shot_'+SYM,document.getElementById('shot').value.trim());drawLines();};
+document.getElementById('reset').onclick=()=>{localStorage.removeItem('ema_shot_'+SYM);setShotInput();drawLines();};
+for(const b of document.querySelectorAll('#sp button'))b.classList.toggle('on',b.dataset.s===SYM);
+for(const b of document.querySelectorAll('#tp button'))b.classList.toggle('on',+b.dataset.t===TF);
+load().then(setShotInput);
+timer=setInterval(()=>{if(!document.hidden)load();},10000);
+</script>
+</body>
+</html>

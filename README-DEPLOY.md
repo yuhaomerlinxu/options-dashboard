@@ -29,6 +29,7 @@ Market data only: `providers.lb()` whitelists `quote`, `option chain`, `option q
 - `/qqq` QQQ real-time quote + 1m chart (EMA/VWAP) + 1/2/3m signal alerts; APIs `/qqq/api`, `/qqq/kline`
 - `/qqq/chart?s=QQQ&p=5m` (alias `/levels`) multi-symbol K-line with key levels (call/put wall, max pain, gamma flip, IV ±1/2σ) and spread signals; APIs `/qqq/chartdata|candles|last|levels|signals|spreads?s=`
 - `/qqq/m5` QQQ/SPY 5-minute price-action review (rules in `qqq/M5_PRICE_ACTION_RULES.md`); API `/qqq/m5data?s=QQQ&d=YYYY-MM-DD`
+- `/qqq/ema` QQQ/SPY/SPX candles with EMA 9/21/50, extended-hours shading, dotted key levels (screenshot levels editable in the browser + computed levels); API `/qqq/emadata?s=QQQ&tf=2` (tf = 1/2/3/5 minutes, aggregated from Longbridge 1m bars)
 - `/qqq/radar` (alias `/radar`) options radar (scheduled 09:35 ET then every 30 min, 08:00 ET premarket; `?run=1` manual); API `/qqq/radar/api`
 
 Background threads in the container: radar scheduler, chart/spread prewarm, and `qqq/monitor.py` (supervised subprocess, writes `qqq/alerts.jsonl`). Radar output lives in `qqq/radar_data/` (ephemeral on Render).
