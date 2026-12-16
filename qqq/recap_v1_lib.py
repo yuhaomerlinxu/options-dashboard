@@ -1684,11 +1684,8 @@ def render(sess: SessionData, setups: list[Setup], box: Box | None,
                         ha, lx = 'left', s.signal_n + 3.0
                 label_jobs[i] = (s, lab, lx, ly, ha, va)
 
-    for s, lab, lx, ly, ha, va in label_jobs:
-        ax.text(
-            lx, ly, lab,
-            ha=ha, va=va, fontsize=6.2, color='#1F3A5F', fontproperties=fp, zorder=9,
-        )
+    # 买/止损 labels are drawn later, after the entry/exit time tags, so they
+    # can be moved away from every marker and label (see below).
 
     # entry / exit time labels (one tag per distinct entry or exit event)
     events = {}  # key -> dict(kind, n, px, dir, nums, tt)
@@ -1842,6 +1839,148 @@ def render(sess: SessionData, setups: list[Setup], box: Box | None,
             if ((lx - mx) ** 2 + (ly - my) ** 2) ** 0.5 > 9 * px_per_pt:
                 (dx0, dy0), (dx1, dy1) = inv.transform([(lx, ly), (mx, my)])
                 ax.plot([dx0, dx1], [dy0, dy1], color=col, lw=0.45, alpha=0.8, zorder=10)
+
+    # 买/止损 labels: keep the planned spot when it is clear; otherwise shift the
+    # label to the nearest clear spot that avoids every marker (numbered circles
+    # and their stems, entry/exit triangles and crosses), every text/time tag,
+    # and labels already placed.
+    if label_jobs:
+        from matplotlib.transforms import Bbox as _Bbox
+        fig.canvas.draw()
+        _rend = fig.canvas.get_renderer()
+        _ppt = fig.dpi / 72.0
+
+        def _ov(a, b, pad=2.0):
+            return not (a.x1 + pad < b.x0 or b.x1 + pad < a.x0 or a.y1 + pad < b.y0 or b.y1 + pad < a.y0)
+
+        def _seg_hits(bb, p, q):
+            # Liang-Barsky style clip of segment p-q against rectangle bb
+            x0, y0_, x1, y1_ = bb.x0, bb.y0, bb.x1, bb.y1
+            dx, dy = q[0] - p[0], q[1] - p[1]
+            t0, t1 = 0.0, 1.0
+            for pp, qq in ((-dx, p[0] - x0), (dx, x1 - p[0]), (-dy, p[1] - y0_), (dy, y1_ - p[1])):
+                if pp == 0:
+                    if qq < 0:
+                        return False
+                else:
+                    r = qq / pp
+                    if pp < 0:
+                        if r > t1:
+                            return False
+                        t0 = max(t0, r)
+                    else:
+                        if r < t0:
+                            return False
+                        t1 = min(t1, r)
+            return True
+
+        _obs_boxes, _obs_segs = [], []
+        for t in list(ax.texts):
+            try:
+                _obs_boxes.append(t.get_window_extent(_rend))
+            except Exception:
+                pass
+        for ch in ax.get_children():
+            if ch.__class__.__name__ == 'Annotation':
+                try:
+                    _obs_boxes.append(ch.get_window_extent(_rend))
+                except Exception:
+                    pass
+                ap_ = getattr(ch, 'arrow_patch', None)
+                bp_ = ch.get_bbox_patch() if hasattr(ch, 'get_bbox_patch') else None
+                if bp_ is not None:
+                    try:
+                        _obs_boxes.append(bp_.get_window_extent(_rend))
+                    except Exception:
+                        pass
+                if ap_ is not None:
+                    try:
+                        v = ap_.get_path().vertices
+                        pts = ap_.get_transform().transform(v)
+                        for a_, b_ in zip(pts, pts[1:]):
+                            _obs_segs.append((tuple(a_), tuple(b_)))
+                    except Exception:
+                        pass
+        for ln in ax.get_lines():
+            mk = ln.get_marker()
+            if mk not in (None, 'None', '', ' '):
+                try:
+                    xd, yd = ln.get_xdata(), ln.get_ydata()
+                    if len(xd) <= 2:
+                        for xx, yy in zip(xd, yd):
+                            cx_, cy_ = ax.transData.transform((xx, yy))
+                            rr = (ln.get_markersize() / 2.0 + 1.0) * _ppt
+                            _obs_boxes.append(_Bbox.from_extents(cx_ - rr, cy_ - rr, cx_ + rr, cy_ + rr))
+                    else:
+                        pts = ax.transData.transform(list(zip(xd, yd)))
+                        for a_, b_ in zip(pts, pts[1:]):
+                            _obs_segs.append((tuple(a_), tuple(b_)))
+                except Exception:
+                    pass
+        _axbb = ax.get_window_extent(_rend)
+        _bx = abs(ax.transData.transform((1, 0))[0] - ax.transData.transform((0, 0))[0])
+        _csegs = []
+        for b in bars:
+            (x_d, y_lo), (_, y_hi) = ax.transData.transform([(b.n, b.l), (b.n, b.h)])
+            half = abs(ax.transData.transform((b.n + width / 2, 0))[0] - ax.transData.transform((b.n, 0))[0])
+            _csegs.append((x_d - half, x_d + half, min(y_lo, y_hi), max(y_lo, y_hi)))
+        _placed_lbl = []
+
+        def _clear(bb):
+            if bb.x0 < _axbb.x0 + 2 or bb.x1 > _axbb.x1 - 2 or bb.y0 < _axbb.y0 + 2 or bb.y1 > _axbb.y1 - 2:
+                return False
+            if any(_ov(bb, o) for o in _obs_boxes) or any(_ov(bb, o) for o in _placed_lbl):
+                return False
+            if any(_seg_hits(bb, p_, q_) for p_, q_ in _obs_segs):
+                return False
+            # keep the label off candle bodies and wicks so it stays readable
+            return not any(x1 >= bb.x0 - 1.5 and x0 <= bb.x1 + 1.5 and y1_ >= bb.y0 - 1.5 and y0_ <= bb.y1 + 1.5
+                           for x0, x1, y0_, y1_ in _csegs)
+
+        for s, lab, lx, ly, ha, va in label_jobs:
+            probe = ax.text(lx, ly, lab, ha=ha, va=va, fontsize=6.2, fontproperties=fp, alpha=0)
+            tb = probe.get_window_extent(_rend)
+            probe.remove()
+            tw, th = tb.width, tb.height
+            ax0, ay0 = ax.transData.transform((lx, ly))
+            if ha == 'left':
+                bx0 = ax0
+            elif ha == 'right':
+                bx0 = ax0 - tw
+            else:
+                bx0 = ax0 - tw / 2
+            if va == 'bottom':
+                by0 = ay0
+            elif va == 'top':
+                by0 = ay0 - th
+            else:
+                by0 = ay0 - th / 2
+            base = _Bbox.from_extents(bx0, by0, bx0 + tw, by0 + th)
+            chosen = (0.0, 0.0, base)
+            if not _clear(base):
+                step_y = th + 3.0 * _ppt
+                cands = []
+                for ix in range(-16, 17):
+                    for iy in range(-8, 9):
+                        if ix == 0 and iy == 0:
+                            continue
+                        ddx, ddy = ix * 0.5 * _bx, iy * 0.5 * step_y
+                        bb = _Bbox.from_extents(base.x0 + ddx, base.y0 + ddy, base.x1 + ddx, base.y1 + ddy)
+                        cost = abs(ix) * 0.5 * 1.0 + abs(iy) * 0.5 * 1.3
+                        cands.append((cost, ddx, ddy, bb))
+                cands.sort(key=lambda c: c[0])
+                for cost, ddx, ddy, bb in cands:
+                    if _clear(bb):
+                        chosen = (ddx, ddy, bb)
+                        break
+            ddx, ddy, bb = chosen
+            inv_ = ax.transData.inverted()
+            nx, ny = inv_.transform((ax0 + ddx, ay0 + ddy))
+            ax.text(
+                nx, ny, lab,
+                ha=ha, va=va, fontsize=6.2, color='#1F3A5F', fontproperties=fp, zorder=9,
+            )
+            _placed_lbl.append(bb)
 
     ax.yaxis.tick_right()
     ax.yaxis.set_label_position('right')

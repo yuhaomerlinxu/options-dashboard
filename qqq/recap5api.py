@@ -1,16 +1,18 @@
-"""SPY/SPX 5-minute recap page data (/spx/recap5, API /spx/recap5data).
+"""Live QQQ/SPY/SPX 5-minute signal board data (/live5, API /live5data;
+also served at /spx/recap5 and /spx/recap5data).
 
-Setup detection is the unchanged daily close-recap v1 logic, vendored as a
-byte-identical copy of /workspace/daily_close_recap/make_recap.py in
-recap_v1_lib.py. Market data is read-only Longbridge via ../lbsafe
-(SPY.US, .SPX.US) — the same source the recap uses for both symbols.
-Adds RSI(14) and MACD(12,26,9) on the 5-minute closes, warmed up on prior
-sessions. Never places orders.
+Setup detection is the daily close-recap v1 logic, vendored as a byte-identical
+copy of /workspace/daily_close_recap/make_recap.py in recap_v1_lib.py. Signals
+are detected on closed 5-minute bars only; entry fills and stop hits are also
+checked on the forming bar (a touch cannot un-happen, so nothing repaints).
+Market data is read-only Longbridge via ../lbsafe (QQQ.US, SPY.US, .SPX.US).
+Long = 买Call, short = 买Put. RSI(14) and MACD(12,26,9) on 5-minute closes,
+warmed up on prior sessions. Never places orders.
 """
 from __future__ import annotations
 
+import copy
 import json
-import math
 import os
 import subprocess
 import threading
@@ -26,13 +28,15 @@ LB = os.environ.get(
     'LBSAFE',
     os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lbsafe'),
 )
-SYMS = {'SPY': 'SPY.US', 'SPX': '.SPX.US'}
-LOOKBACK_DAYS = 12          # prior sessions for EMA20 / RSI / MACD warm-up
-TTL_LIVE = 20
-TTL_CLOSED = 300
+SYMS = {'QQQ': 'QQQ.US', 'SPY': 'SPY.US', 'SPX': '.SPX.US'}
+LOOKBACK_DAYS = 12
+TTL_TODAY_LIVE = 10
+TTL_QUOTE = 5
+TTL_CLOSED = 600
 
 _lk = threading.Lock()
 _cache = {}
+_inflight = {}
 
 
 def _run(args, timeout=45):
@@ -42,82 +46,89 @@ def _run(args, timeout=45):
     return json.loads(r.stdout or '[]')
 
 
-def _cached(key, ttl, fn):
+def _cached(key, ttl, fn, stale_ok=False):
+    """TTL cache; concurrent callers for the same key share one fetch."""
     now = time.time()
     with _lk:
         e = _cache.get(key)
         if e and now - e[0] < ttl:
             return e[1]
-    v = fn()
-    with _lk:
-        _cache[key] = (time.time(), v)
-        if len(_cache) > 200:
-            for k in sorted(_cache, key=lambda k: _cache[k][0])[:50]:
-                _cache.pop(k, None)
-    return v
+        ev = _inflight.get(key)
+        owner = ev is None
+        if owner:
+            ev = threading.Event()
+            _inflight[key] = ev
+    if not owner:
+        ev.wait(60)
+        with _lk:
+            e = _cache.get(key)
+        if e:
+            return e[1]
+        return fn()
+    try:
+        v = fn()
+        with _lk:
+            _cache[key] = (time.time(), v)
+            if len(_cache) > 300:
+                for k in sorted(_cache, key=lambda k: _cache[k][0])[:80]:
+                    _cache.pop(k, None)
+        return v
+    except Exception:
+        if stale_ok and e:
+            return e[1]
+        raise
+    finally:
+        with _lk:
+            _inflight.pop(key, None)
+        ev.set()
 
 
 def _norm(s):
-    s = (s or 'SPY').strip().upper()
-    s = {'SPY.US': 'SPY', '.SPX.US': 'SPX', 'SPX.US': 'SPX'}.get(s, s)
+    s = (s or 'QQQ').strip().upper()
+    s = {'QQQ.US': 'QQQ', 'SPY.US': 'SPY', '.SPX.US': 'SPX', 'SPX.US': 'SPX'}.get(s, s)
     return s if s in SYMS else None
 
 
-def _history(lb, start, end, ttl):
-    def fn():
-        raw = _run(['kline', 'history', lb, '--period', '5m', '--start', start.isoformat(),
-                    '--end', end.isoformat(), '--session', 'intraday'], 60)
-        return raw or []
-    return _cached(('h', lb, start.isoformat(), end.isoformat()), ttl, fn)
+def _hist(lb, start, end):
+    raw = _run(['kline', 'history', lb, '--period', '5m', '--start', start.isoformat(),
+                '--end', end.isoformat(), '--session', 'intraday'], 60)
+    return raw or []
+
+
+def _warmup_raw(lb, start, prev):
+    return _cached(('w', lb, start.isoformat(), prev.isoformat()), 6 * 3600,
+                   lambda: _hist(lb, start, prev), stale_ok=True)
+
+
+def _day_raw(lb, d, live):
+    return _cached(('t', lb, d.isoformat()), TTL_TODAY_LIVE if live else TTL_CLOSED,
+                   lambda: _hist(lb, d, d), stale_ok=True)
 
 
 def _daily(lb):
+    return _cached(('d', lb), 600, lambda: _run(['kline', lb, '--period', 'day', '--count', '30'], 30) or [],
+                   stale_ok=True)
+
+
+def _quote(lb):
     def fn():
-        return _run(['kline', lb, '--period', 'day', '--count', '30'], 30) or []
-    return _cached(('d', lb), 600, fn)
+        d = _run(['quote', lb], 12)
+        q = d[0] if isinstance(d, list) and d else d
+        return q if isinstance(q, dict) else None
+    try:
+        return _cached(('q', lb), TTL_QUOTE, fn)
+    except Exception:
+        return None
 
 
-def _rsi(closes, n=14):
-    out = [None] * len(closes)
-    if len(closes) < n + 1:
-        return out
-    g, l = [], []
-    for i in range(1, len(closes)):
-        d = closes[i] - closes[i - 1]
-        g.append(max(d, 0.0)); l.append(max(-d, 0.0))
-    ag, al = sum(g[:n]) / n, sum(l[:n]) / n
-
-    def val(a, b):
-        if b == 0 and a == 0:
-            return 50.0
-        if b == 0:
-            return 100.0
-        return 100.0 - 100.0 / (1.0 + a / b)
-    out[n] = val(ag, al)
-    for i in range(n, len(g)):
-        ag = (ag * (n - 1) + g[i]) / n
-        al = (al * (n - 1) + l[i]) / n
-        out[i + 1] = val(ag, al)
-    return out
-
-
-def _ema(vals, n):
-    k = 2.0 / (n + 1)
-    out, e = [], None
-    for x in vals:
-        if x is None:
-            out.append(None); continue
-        e = x if e is None else k * x + (1 - k) * e
-        out.append(e)
-    return out
-
-
-def _macd(closes, f=12, s=26, g=9):
-    ef, es = _ema(closes, f), _ema(closes, s)
-    dif = [a - b for a, b in zip(ef, es)]
-    dea = _ema(dif, g)
-    hist = [a - b for a, b in zip(dif, dea)]
-    return dif, dea, hist
+def _quote_ts(q):
+    t = (q or {}).get('timestamp') or (q or {}).get('time')
+    if not t:
+        return None
+    try:
+        return datetime.fromisoformat(str(t).replace('Z', '+00:00')).astimezone(ET)
+    except Exception:
+        return None
 
 
 def _bj_txt(dt):
@@ -132,10 +143,15 @@ def _default_session(now):
     return R.prev_trading_day(d)
 
 
-def payload(symbol='SPY', day=None):
+def _opt(direction):
+    return 'Call' if direction == 'long' else 'Put'
+
+
+def payload(symbol='QQQ', day=None, cut=None):
+    """cut='HH:MM' replays a past session as if it were that ET time (testing)."""
     name = _norm(symbol)
     if not name:
-        return {'ok': False, 'error': '只支持 SPY 或 SPX'}
+        return {'ok': False, 'error': '只支持 QQQ、SPY 或 SPX'}
     now = datetime.now(ET)
     if day:
         try:
@@ -148,37 +164,98 @@ def payload(symbol='SPY', day=None):
         sess_d = _default_session(now)
     close_t = R.session_close_time(sess_d)
     close_dt = datetime.combine(sess_d, close_t, tzinfo=ET)
-    in_progress = now < close_dt and sess_d == now.date()
-    ttl = TTL_LIVE if in_progress else TTL_CLOSED
-    return _cached(('p', name, sess_d.isoformat(), int(time.time() // ttl) if in_progress else 0), ttl,
-                   lambda: _build(name, sess_d, in_progress, close_t, close_dt))
+    replay = False
+    if cut:
+        try:
+            hh, mm = [int(x) for x in str(cut).strip()[:5].split(':')]
+            now = datetime.combine(sess_d, dtime(hh, mm), tzinfo=ET) + timedelta(seconds=30)
+            replay = True
+        except Exception:
+            return {'ok': False, 'error': 'cut 格式应为 HH:MM'}
+    in_progress = now < close_dt and sess_d == now.date() and now.time() >= dtime(9, 30)
+    key = ('p', name, sess_d.isoformat(), str(cut or ''),
+           int(time.time() // 5) if (in_progress and not replay) else 0)
+    return _cached(key, 5 if in_progress else 120,
+                   lambda: _build(name, sess_d, in_progress, close_t, close_dt, now, replay))
 
 
-def _build(name, sess_d, in_progress, close_t, close_dt):
+def _apply_quote(forming, day_bars, q, now, sess_d):
+    """Fold the real-time quote into the forming bar (or start a new forming bar)."""
+    if not q:
+        return forming, None
+    try:
+        last = float(q.get('last'))
+    except (TypeError, ValueError):
+        return forming, None
+    qts = _quote_ts(q)
+    if qts is None or qts.date() != sess_d:
+        return forming, last
+    if forming is not None:
+        if qts >= forming.ts:
+            forming.c = last
+            forming.h = max(forming.h, last)
+            forming.l = min(forming.l, last)
+        return forming, last
+    ref = day_bars[-1] if day_bars else None
+    if ref is not None and qts >= ref.ts + timedelta(minutes=5) and now < close_dt_of(sess_d):
+        start = qts.replace(second=0, microsecond=0)
+        start = start.replace(minute=start.minute - start.minute % 5)
+        if start > ref.ts and start.time() >= dtime(9, 30):
+            nb = R.Bar(n=len(day_bars) + 1, ts=start, o=last, h=last, l=last, c=last, v=0.0)
+            return nb, last
+    return forming, last
+
+
+def close_dt_of(d):
+    return datetime.combine(d, R.session_close_time(d), tzinfo=ET)
+
+
+def _build(name, sess_d, in_progress, close_t, close_dt, now, replay):
+    t0 = time.time()
     lb = SYMS[name]
     start = sess_d - timedelta(days=LOOKBACK_DAYS)
+    prev = R.prev_trading_day(sess_d)
     try:
-        raw = _history(lb, start, sess_d, 45 if in_progress else 3600)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(3) as ex:
+            fw = ex.submit(_warmup_raw, lb, start, prev)
+            fd = ex.submit(_day_raw, lb, sess_d, in_progress and not replay)
+            fq = ex.submit(_daily, lb)
+            raw_w = fw.result(); raw_d = fd.result()
+            try:
+                fq.result()
+            except Exception:
+                pass
     except Exception as e:
         return {'ok': False, 'error': 'K线获取失败：%s' % str(e)[:200], 'symbol': name}
+    raw = list(raw_w) + list(raw_d)
+    quote_last = None
+    if replay:
+        # keep bars that had started by the cut; the bar in progress at the cut is "forming"
+        kept = []
+        for b in raw:
+            ts = R._parse_ts(b.get('time') or b.get('timestamp'))
+            if ts <= now:
+                kept.append(b)
+        raw = kept
     all_bars = R.all_rth_bars(raw, R.session_close_time)
     day_bars = [b for b in all_bars if b.ts.date() == sess_d]
     warmup = [b for b in all_bars if b.ts.date() < sess_d]
 
     forming = None
-    now = datetime.now(ET)
     if in_progress and day_bars:
         last = day_bars[-1]
         if now < last.ts + timedelta(minutes=5):
-            forming = day_bars[-1]
+            forming = copy.copy(day_bars[-1])
             day_bars = day_bars[:-1]
+    if in_progress and not replay:
+        forming, quote_last = _apply_quote(forming, day_bars, _quote(lb), now, sess_d)
 
     if not day_bars and forming is None:
         return {'ok': False, 'error': '%s %s 暂无常规时段 5 分钟线' % (name, sess_d), 'symbol': name,
                 'session': sess_d.isoformat()}
 
-    # prior close, same preference as the recap
-    prior_day = R.prev_trading_day(sess_d)
+    prior_day = prev
     pw = [b for b in warmup if b.ts.date() == prior_day]
     prior_5m = pw[-1].c if pw else None
     try:
@@ -199,27 +276,25 @@ def _build(name, sess_d, in_progress, close_t, close_dt):
         forming.n = len(day_bars) + 1
         forming.ema = emas[-1]
 
-    # Same indicator code as the daily recap image (Wilder RSI, SMA-seeded MACD).
-    rsi = R._rsi_wilder(closes_all, 14)
+    rsi = [None if v != v else v for v in R._rsi_wilder(closes_all, 14)]
     dif, dea, hist = R._macd(closes_all)
-    rsi = [None if v != v else v for v in rsi]
     dif = [None if v != v else v for v in dif]
     dea = [None if v != v else v for v in dea]
     hist = [None if v != v else v for v in hist]
 
     sess = R.SessionData(symbol=name, session=sess_d, prior_close=prior, bars=day_bars,
-                         warmup=warmup, source='长桥 Longbridge' + (' .SPX' if name == 'SPX' else ''),
+                         warmup=warmup, source='长桥 Longbridge ' + lb,
                          early_close=sess_d in R.NYSE_EARLY_CLOSES)
     setups, box, drive, ext_n = [], None, '', 0
     detect_err = None
-    if len(day_bars) >= 1:
+    if day_bars:
         try:
             setups, box, drive, ext_n = R.detect_all(sess)
         except Exception as e:
             detect_err = '%s: %s' % (type(e).__name__, e)
 
-    bars_out = []
     chart_bars = day_bars + ([forming] if forming else [])
+    bars_out = []
     for i, b in enumerate(chart_bars):
         j = off + i
         bars_out.append({
@@ -232,42 +307,74 @@ def _build(name, sess_d, in_progress, close_t, close_dt):
             'forming': b is forming,
         })
 
-    last_closed_n = len(day_bars)
+    cur_px = forming.c if forming is not None else (day_bars[-1].c if day_bars else None)
+    if quote_last is not None and in_progress:
+        cur_px = quote_last
+    n_closed = len(day_bars)
+
+    def stop_hit(b, s):
+        return (b.l <= s.stop) if s.direction == 'long' else (b.h >= s.stop)
+
     out_setups = []
     for k, s in enumerate(setups, 1):
+        trig, fill_n, fill = bool(s.triggered), s.fill_n, s.fill
+        if not trig and forming is not None and in_progress:
+            # entry order resting from the closed signal bar; filled if the forming bar touches it
+            fn, fp = R.find_fill(day_bars + [forming], s.signal_n, s.direction, s.entry)
+            if fn is not None and fn == forming.n:
+                trig, fill_n, fill = True, fn, fp
         d = {
             'num': k, 'kind': s.kind, 'title': s.title, 'direction': s.direction,
+            'opt': _opt(s.direction), 'action': '买Call' if s.direction == 'long' else '买Put',
             'signal_n': s.signal_n, 'signal_hm': day_bars[s.signal_n - 1].hm,
-            'confirm_n': s.confirm_n, 'fill_n': s.fill_n,
             'entry': round(s.entry, 4), 'stop': round(s.stop, 4),
-            'fill': None if s.fill is None else round(s.fill, 4),
-            'r': s.r, 'triggered': bool(s.triggered), 'starred': bool(s.starred),
+            'fill': None if fill is None else round(fill, 4),
+            'triggered': trig, 'starred': bool(s.starred),
             'reason': list(s.reason or []), 'status': 'untriggered',
         }
-        tt = R.trade_times(sess, s) if s.triggered else None
-        if tt is not None:
-            stopped = tt['exit_reason'] == '止损'
-            d.update(
-                entry_n=tt['entry_n'], entry_px=round(tt['entry_px'], 4),
-                entry_et=tt['entry_dt'].astimezone(ET).strftime('%H:%M'),
-                entry_bj=_bj_txt(tt['entry_dt']),
-            )
-            if stopped or not in_progress:
-                d.update(
-                    status='closed', exit_n=tt['exit_n'], exit_px=round(tt['exit_px'], 4),
-                    exit_et=tt['exit_dt'].astimezone(ET).strftime('%H:%M'),
-                    exit_bj=_bj_txt(tt['exit_dt']), exit_reason=tt['exit_reason'],
-                    exit_at_close=bool(tt['exit_at_close']),
-                )
+        if trig and fill_n is not None:
+            fb = chart_bars[fill_n - 1]
+            risk = (fill - s.stop) if s.direction == 'long' else (s.stop - fill)
+            t1 = fill + risk if s.direction == 'long' else fill - risk
+            t2 = fill + 2 * risk if s.direction == 'long' else fill - 2 * risk
+            d.update(entry_n=fill_n, entry_px=round(fill, 4),
+                     entry_et=fb.ts.astimezone(ET).strftime('%H:%M'), entry_bj=_bj_txt(fb.ts),
+                     entry_forming=(forming is not None and fill_n == forming.n),
+                     risk=round(risk, 4), t1=round(t1, 4), t2=round(t2, 4))
+            exit_bar = None
+            for b in chart_bars[fill_n - 1:]:
+                if stop_hit(b, s):
+                    exit_bar = b
+                    break
+            if exit_bar is not None:
+                d.update(status='closed', exit_n=exit_bar.n, exit_px=round(s.stop, 4),
+                         exit_et=exit_bar.ts.astimezone(ET).strftime('%H:%M'), exit_bj=_bj_txt(exit_bar.ts),
+                         exit_reason='止损', exit_at_close=False, r=-1.0,
+                         exit_forming=(forming is not None and exit_bar is forming))
+            elif not in_progress:
+                rr = R.measure_r(day_bars, fill_n, fill, s.stop, s.direction)
+                d.update(status='closed', exit_n=n_closed, exit_px=round(day_bars[-1].c, 4),
+                         exit_et=close_t.strftime('%H:%M'), exit_bj=_bj_txt(close_dt),
+                         exit_reason='收盘', exit_at_close=True, r=rr)
             else:
-                # still open intraday: running R = best favourable move so far / risk
-                fill = s.fill if s.fill is not None else s.entry
-                risk = (fill - s.stop) if s.direction == 'long' else (s.stop - fill)
-                cur = day_bars[-1].c if day_bars else fill
-                run = ((cur - fill) if s.direction == 'long' else (fill - cur)) / risk if risk > 0 else None
-                d.update(status='open', exit_n=None, running_r=s.r,
-                         current_r=None if run is None else round(run, 2), last_px=cur)
+                mfe = 0.0
+                for b in chart_bars[fill_n - 1:]:
+                    mfe = max(mfe, (b.h - fill) if s.direction == 'long' else (fill - b.l))
+                run_cur = ((cur_px - fill) if s.direction == 'long' else (fill - cur_px)) / risk if (risk > 0 and cur_px is not None) else None
+                d.update(status='open', exit_n=None, r=None,
+                         running_r=round(mfe / risk, 2) if risk > 0 else None,
+                         current_r=None if run_cur is None else round(run_cur, 2),
+                         last_px=cur_px)
         out_setups.append(d)
+
+    def shown(x):
+        if x['status'] == 'open':
+            return True
+        return x['status'] == 'closed' and x['r'] is not None and x['r'] > 0
+    vis = [x for x in out_setups if shown(x)]
+    for i, x in enumerate(vis, 1):
+        x['vnum'] = i
+    open_list = [x for x in vis if x['status'] == 'open']
 
     first_open = chart_bars[0].o
     gap_pct, gap_txt, prior_lab = R._gap_parts(first_open, prior)
@@ -280,24 +387,31 @@ def _build(name, sess_d, in_progress, close_t, close_dt):
     if in_progress:
         asof_dt = min(asof_dt, now)
     hi = max(b.h for b in chart_bars); lo = min(b.l for b in chart_bars)
+    last_px = cur_px if cur_px is not None else last_bar.c
     return {
         'ok': True, 'symbol': name, 'session': sess_d.isoformat(),
-        'in_progress': bool(in_progress), 'forming': forming is not None,
+        'in_progress': bool(in_progress), 'replay': replay, 'forming': forming is not None,
         'early_close': sess.early_close,
         'close_et': close_t.strftime('%H:%M'),
         'prior_close': prior, 'prior_label': prior_lab,
-        'open': first_open, 'high': hi, 'low': lo, 'last': last_bar.c,
-        'chg_pct': round((last_bar.c / prior - 1.0) * 100.0, 2),
+        'open': first_open, 'high': hi, 'low': lo, 'last': last_px,
+        'quote_last': quote_last,
+        'chg_pct': round((last_px / prior - 1.0) * 100.0, 2),
         'gap_pct': round(gap_pct, 3), 'gap_txt': gap_txt,
         'drive': drive, 'ext_n': ext_n, 'subtitle': subtitle,
         'box': None if box is None else {
             'start_n': box.start_n, 'end_n': box.end_n, 'high': box.high, 'low': box.low,
             'minutes': box.minutes, 'breakout_n': box.breakout_n, 'breakout_dir': box.breakout_dir,
         },
-        'bars': bars_out, 'n_closed': last_closed_n,
-        'setups': out_setups, 'detect_error': detect_err,
+        'bars': bars_out, 'n_closed': n_closed,
+        'setups': out_setups, 'visible': [x['num'] for x in vis],
+        'open_nums': [x['num'] for x in open_list],
+        'hidden_closed': sum(1 for x in out_setups if x['status'] == 'closed' and not shown(x)),
+        'detect_error': detect_err,
         'warmup_bars': len(warmup),
         'asof_et': asof_dt.strftime('%H:%M'), 'asof_bj': _bj_txt(asof_dt),
+        'now_et': now.strftime('%H:%M'), 'now_bj': _bj_txt(now),
         'server_time_bj': datetime.now(BJ).strftime('%Y-%m-%d %H:%M:%S'),
+        'build_ms': int((time.time() - t0) * 1000),
         'source': sess.source,
     }
