@@ -385,7 +385,7 @@ class Mixin:
             qs=parse_qs(urlparse(self.path).query)
             try:
                 import recap5api
-                r=recap5api.payload(qs.get('s',['QQQ'])[0], (qs.get('d') or [None])[0], (qs.get('cut') or [None])[0], (qs.get('view') or [None])[0])
+                r=recap5api.payload(qs.get('s',['QQQ'])[0], (qs.get('d') or [None])[0], (qs.get('cut') or [None])[0], (qs.get('view') or [None])[0], (qs.get('tf') or [None])[0])
             except Exception as e:
                 r={'ok':False,'error':str(e)[:200]}
             self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8')

@@ -44,6 +44,9 @@ footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
 .datebar .dd{font-size:18px;font-weight:800;background:#1F3A5F;color:#fff;border-radius:8px;padding:3px 10px}
 .datebar .ph{font-size:13px;font-weight:700;color:#1F3A5F}
 .datebar a{margin-left:auto;font-size:13px;border:1px solid #D9D0C3;border-radius:8px;padding:5px 10px;background:#FFFdf8}
+.tabs.tf{margin-left:6px}
+.tabs.tf button{padding:0 12px;font-size:14px}
+.tfbadge{display:inline-block;border-radius:6px;padding:0 6px;background:#8A4B08;color:#fff;font-size:12px;font-weight:800;margin-left:6px}
 .banner.pre{border-color:#C9A227;background:#FFF8E6}
 .banner.pre .bh{color:#7A6230}
 .note{font-size:12.5px;color:#7A6230;margin:2px 0 6px}
@@ -78,6 +81,7 @@ footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
 <div class="hd">
   <h1 id="title">QQQ/SPY/SPX 5分钟 · 实时信号</h1>
   <div class="tabs"><button id="tQQQ" type="button">QQQ</button><button id="tSPY" type="button">SPY</button><button id="tSPX" type="button">SPX</button></div>
+  <div class="tabs tf" id="tftabs"><button id="tf5" type="button">5分钟</button><button id="tf1" type="button">1分钟</button></div>
 </div>
 <div class="sub" id="sub"></div>
 <div class="asof" id="asof"></div>
@@ -91,7 +95,7 @@ footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
   <canvas id="cr"></canvas>
   <canvas id="cm"></canvas>
 </div>
-<div class="legend">▲ 绿色 = 买Call 进场　▼ 红色 = 买Put 进场　× 出场　虚线 = 持仓中的进场价 / 止损 / 目标　①②③ 信号编号（与下方卡片对应）　信号只按已走完的 5 分钟 K 线判断；已结束且止损或未盈利的信号不显示，持仓中的信号始终显示　★ 当日 R 最高的一笔　时间均为该 5 分钟 K 线的开始时间（美东），收盘出场记为收盘时刻　RSI(14) / MACD(12,26,9) 按 5 分钟收盘价计算，已用前几个交易日的 K 线预热</div>
+<div class="legend" id="legend">▲ 绿色 = 买Call 进场　▼ 红色 = 买Put 进场　× 出场　虚线 = 持仓中的进场价 / 止损 / 目标　①②③ 信号编号（与下方卡片对应）　信号只按已走完的 5 分钟 K 线判断；已结束且止损或未盈利的信号不显示，持仓中的信号始终显示　★ 当日 R 最高的一笔　时间均为该 5 分钟 K 线的开始时间（美东），收盘出场记为收盘时刻　RSI(14) / MACD(12,26,9) 按 5 分钟收盘价计算，已用前几个交易日的 K 线预热</div>
 <div class="cards" id="cards"></div>
 <footer>事后复盘，仅供学习交流，不构成投资建议</footer>
 </div>
@@ -106,6 +110,8 @@ var sym=(qs.get('s')||'QQQ').toUpperCase(); if(['QQQ','SPY','SPX'].indexOf(sym)<
 var cut=qs.get('cut')||'';
 var view=(qs.get('view')==='prev')?'prev':'';
 var day=qs.get('d')||'';
+var tf=(qs.get('tf')==='1'||qs.get('tf')==='1m')?1:5;
+function tfName(){ return tf===1?'1分钟':'5分钟'; }
 var data=null, timer=null, seq=0;
 function $(id){return document.getElementById(id);}
 function circ(k){return (k>=1&&k<=20)?String.fromCharCode(0x2460+k-1):'('+k+')';}
@@ -113,16 +119,22 @@ function px(x){return (x==null||!isFinite(x))?'—':Number(x).toFixed(2);}
 function fmtR(r,trig){ if(!trig||r==null) return '未触发'; return (r<0?'':'+')+Number(r).toFixed(1)+'R'; }
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
-function setTabs(){ ['QQQ','SPY','SPX'].forEach(function(k){ $('t'+k).className=sym===k?'on':''; }); }
+function setTabs(){ ['QQQ','SPY','SPX'].forEach(function(k){ $('t'+k).className=sym===k?'on':''; });
+  $('tf5').className=tf===5?'on':''; $('tf1').className=tf===1?'on':''; }
+function setTf(n){ if(tf===n) return; tf=n; setTabs();
+  try{ var u=new URL(location.href); if(tf===1) u.searchParams.set('tf','1'); else u.searchParams.delete('tf'); u.searchParams.set('s',sym); history.replaceState(null,'',u.toString()); }catch(e){}
+  data=null; load(); }
+$('tf5').onclick=function(){ setTf(5); };
+$('tf1').onclick=function(){ setTf(1); };
 function load(){
   var my=++seq;
-  var url='/live5data?s='+sym+(day?'&d='+encodeURIComponent(day):'')+(cut?'&cut='+encodeURIComponent(cut):'')+(view?'&view=prev':'');
+  var url='/live5data?s='+sym+(day?'&d='+encodeURIComponent(day):'')+(cut?'&cut='+encodeURIComponent(cut):'')+(view?'&view=prev':'')+(tf===1?'&tf=1':'');
   fetch(url,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
     if(my!==seq) return;
-    if(d&&!d.ok&&d.mode==='premarket'){ data=d; $('err').style.display='none'; renderHead(); renderBanner(); renderAll(); renderCards(); schedule(d); window.__live5=d; return; }
+    if(d&&!d.ok&&d.mode==='premarket'){ data=d; $('err').style.display='none'; renderLegend(); renderHead(); renderBanner(); renderAll(); renderCards(); schedule(d); window.__live5=d; return; }
     if(!d||!d.ok){ showErr((d&&d.error)||'数据读取失败'); schedule(d); return; }
     data=d; $('err').style.display='none';
-    renderHead(); renderBanner(); renderAll(); renderCards(); schedule(d);
+    renderLegend(); renderHead(); renderBanner(); renderAll(); renderCards(); schedule(d);
     window.__live5=d;
   }).catch(function(e){ if(my!==seq) return; showErr('加载失败：'+e); schedule(null); });
 }
@@ -133,6 +145,10 @@ function schedule(d){
   var ph=d&&d.phase;
   var ms=(live&&!cut)?20000:((ph==='premarket'||ph==='overnight'||ph==='post')?30000:120000);
   timer=setTimeout(load, ms);
+}
+function renderLegend(){
+  var t=tfName();
+  $('legend').textContent='▲ 绿色 = 买Call 进场　▼ 红色 = 买Put 进场　× 出场　虚线 = 持仓中的进场价 / 止损 / 目标　①②③ 信号编号（与下方卡片对应）　信号只按已走完的 '+t+' K 线判断；已结束且止损或未盈利的信号不显示，持仓中的信号始终显示　★ 当日 R 最高的一笔　时间均为该 '+t+' K 线的开始时间（美东），收盘出场记为收盘时刻　RSI(14) / MACD(12,26,9) 按 '+t+'收盘价计算，已用前几个交易日的 K 线预热　区间第一次/第二次入场加了趋势过滤：下跌趋势中不做区间 Call，上涨趋势中不做区间 Put';
 }
 function md(ds){ var p=String(ds||'').split('-'); return p.length===3?(+p[1])+'/'+(+p[2]):ds; }
 function renderDatebar(){
@@ -154,9 +170,9 @@ function renderDatebar(){
 function renderHead(){
   var d=data, s=d.session.split('-');
   renderDatebar();
-  document.title=d.symbol+' 5分实时信号';
+  document.title=d.symbol+' '+(tf===1?'1分':'5分')+'实时信号';
   if(d.mode==='premarket'){
-    $('title').textContent=(+s[1])+'/'+(+s[2])+' '+d.symbol+' 5分钟 · 盘前实时';
+    $('title').innerHTML=(+s[1])+'/'+(+s[2])+' '+esc(d.symbol)+' '+tfName()+' · 盘前实时'+(tf===1?'<span class="tfbadge">1分钟 K线</span>':'');
     $('sub').textContent='';
     $('asof').innerHTML='<span class="live">实时</span>盘前 · '+esc(d.session)+' · 最新报价 '+(d.price_time_et?esc(d.price_time_et)+' ET（北京 '+esc(d.price_time_bj)+'）':'—')+' · 每 20 秒刷新 · 数据更新 '+esc(d.server_time_bj)+' 北京';
     var chg0=d.chg_pct, col0=(chg0==null)?INK:(chg0<0?DN:UP);
@@ -167,7 +183,7 @@ function renderHead(){
       '<div class="pill"><span>昨收</span><b>'+px(d.prior_close)+'</b></div>';
     return;
   }
-  $('title').textContent=(+s[1])+'/'+(+s[2])+' '+d.symbol+' 5分钟 · 实时信号';
+  $('title').innerHTML=(+s[1])+'/'+(+s[2])+' '+esc(d.symbol)+' '+tfName()+' · 实时信号'+(tf===1?'<span class="tfbadge">1分钟 K线</span>':'');
   $('sub').textContent=d.subtitle||'';
   var a;
   if(d.in_progress) a=(d.replay?'<span class="live">回放</span>':'<span class="live">实时</span>')+'盘中 · '+d.session+' · 截至 '+d.asof_et+' ET（北京 '+d.asof_bj+'）'+(d.replay?'':' · 每 20 秒刷新')+(d.forming?' · 最后一根 K 线未走完，只用于进场/止损触发，不用于判断形态':'');
@@ -189,7 +205,7 @@ function renderBanner(){
   var d=data, el=$('banner');
   if(d.mode==='premarket'){
     el.className='banner pre';
-    el.innerHTML='<div class="bh">盘前 · 尚未开盘（北京 22:30 / 美东 09:30 开盘）· 规则信号开盘后生成</div><div class="bs">'+esc(d.symbol)+' '+esc(d.session)+' 盘前实时 5 分钟线'+(d.proxy?'（SPY 换算）':'')+'　最新 '+px(d.last)+'</div>';
+    el.innerHTML='<div class="bh">盘前 · 尚未开盘（北京 22:30 / 美东 09:30 开盘）· 规则信号开盘后生成</div><div class="bs">'+esc(d.symbol)+' '+esc(d.session)+' 盘前实时 '+tfName()+'线'+(d.proxy?'（SPY 换算）':'')+'　最新 '+px(d.last)+'</div>';
     return;
   }
   var opens=visibleSetups(d).filter(function(s){return s.status==='open';});
@@ -245,7 +261,7 @@ function drawXAxis(g,d,X,y,w,lay){
   g.fillStyle=MUTED; g.font='10px '+FONT; g.textAlign='center'; g.textBaseline='top';
   var ticks=timeTicks(d), lastX=-1e9;
   ticks.forEach(function(t){ var x=X(t.n); if(x-lastX<34) return; g.fillText(t.hm,x,y+3); lastX=x; });
-  g.textAlign='left'; g.fillText(d.mode==='premarket'?'盘前 5 分钟线 (04:00 起) · 美东时间':'K线编号 (09:30 = 1) · 美东时间', lay.L, y+16);
+  g.textAlign='left'; g.fillText(d.mode==='premarket'?'盘前 '+tfName()+'线 (04:00 起) · 美东时间':tfName()+' K线编号 (09:30 = 1) · 美东时间', lay.L, y+16);
 }
 function drawVGrid(g,d,X,y0,y1){
   g.strokeStyle=GRID; g.lineWidth=1;
@@ -286,7 +302,7 @@ function events(d){
 function drawPrice(){
   var c=$('cp'), S=setupCanvas(c); if(!S||!data) return;
   var g=S.g,w=S.w,h=S.h,d=data,bars=d.bars;
-  if(!bars.length){ g.fillStyle=MUTED; g.font='14px '+FONT; g.textAlign='center'; g.textBaseline='middle'; g.fillText(d.mode==='premarket'?(d.proxy_note||'暂无今日盘前 5 分钟线'):'暂无数据', w/2, h/2); return; }
+  if(!bars.length){ g.fillStyle=MUTED; g.font='14px '+FONT; g.textAlign='center'; g.textBaseline='middle'; g.fillText(d.mode==='premarket'?(d.proxy_note||'暂无今日盘前 '+tfName()+'线'):'暂无数据', w/2, h/2); return; }
   var lay=layout(w), top=22, bot=34, X=xmap(lay,w,slots(d));
   var lo=Math.min(d.low==null?d.prior_close:d.low,d.prior_close), hi=Math.max(d.high==null?d.prior_close:d.high,d.prior_close);
   bars.forEach(function(b){ if(b.ema!=null){lo=Math.min(lo,b.ema);hi=Math.max(hi,b.ema);} });
@@ -505,7 +521,7 @@ function renderAll(){ drawPrice(); drawRSI(); drawMACD(); }
 function renderCards(){
   var d=data, el=$('cards');
   var vis=visibleSetups(d);
-  if(!vis.length){ el.innerHTML='<div class="card"><div class="rs">'+(d.mode==='premarket'?'盘前不生成规则信号，开盘后按已走完的 5 分钟 K 线生成':'当日没有盈利的入场')+'</div></div>'; return; }
+  if(!vis.length){ el.innerHTML='<div class="card"><div class="rs">'+(d.mode==='premarket'?'盘前不生成规则信号，开盘后按已走完的 '+tfName()+' K 线生成':'当日没有盈利的入场')+'</div></div>'; return; }
   el.innerHTML=vis.map(function(s){
     var rtxt, rcol;
     if(s.status==='open'){ rtxt='持仓中'; rcol=INK; }
@@ -525,9 +541,10 @@ function renderCards(){
   }).join('');
 }
 
-$('tQQQ').onclick=function(){ if(sym!=='QQQ'){ sym='QQQ'; setTabs(); load(); } };
-$('tSPY').onclick=function(){ if(sym!=='SPY'){ sym='SPY'; setTabs(); load(); } };
-$('tSPX').onclick=function(){ if(sym!=='SPX'){ sym='SPX'; setTabs(); load(); } };
+function syncUrl(){ try{ var u=new URL(location.href); u.searchParams.set('s',sym); history.replaceState(null,'',u.toString()); }catch(e){} }
+$('tQQQ').onclick=function(){ if(sym!=='QQQ'){ sym='QQQ'; setTabs(); syncUrl(); load(); } };
+$('tSPY').onclick=function(){ if(sym!=='SPY'){ sym='SPY'; setTabs(); syncUrl(); load(); } };
+$('tSPX').onclick=function(){ if(sym!=='SPX'){ sym='SPX'; setTabs(); syncUrl(); load(); } };
 var rt=null;
 function onResize(){ if(rt) clearTimeout(rt); rt=setTimeout(renderAll,80); }
 window.addEventListener('resize',onResize);
