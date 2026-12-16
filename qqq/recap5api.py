@@ -285,6 +285,32 @@ def _prev_close_for(name, d):
     return None
 
 
+
+def _slowkd(highs, lows, closes, n=14, slowing=3, dper=3):
+    """Slow stochastic (14,3,3): raw %K over n bars, slow %K = SMA(raw, slowing), %D = SMA(slow %K, dper).
+    Returns (k, d) lists aligned with closes; None where not yet defined."""
+    m = len(closes)
+    raw = [None] * m
+    for i in range(n - 1, m):
+        hh = max(highs[i - n + 1:i + 1])
+        ll = min(lows[i - n + 1:i + 1])
+        raw[i] = 50.0 if hh <= ll else (closes[i] - ll) / (hh - ll) * 100.0
+
+    def sma(a, p):
+        out = [None] * len(a)
+        for i in range(p - 1, len(a)):
+            w = a[i - p + 1:i + 1]
+            if all(v is not None for v in w):
+                out[i] = sum(w) / p
+        return out
+    k = sma(raw, slowing)
+    return k, sma(k, dper)
+
+
+def _kd_round(v):
+    return None if v is None else round(v, 2)
+
+
 def premarket_payload(name, now, tf=5):
     today = now.date()
     src_name = 'SPY' if name == 'SPX' else name
@@ -329,6 +355,14 @@ def premarket_payload(name, now, tf=5):
             warm = [x.c * ratio for x in R.all_rth_bars(warm_raw, R.session_close_time)]
         except Exception:
             warm = []
+        warm_bars = []
+        try:
+            warm_bars = [x for x in R.all_rth_bars(warm_raw, R.session_close_time)]
+        except Exception:
+            warm_bars = []
+        kd_h = [x.h for x in warm_bars] + [b['h'] for b in bars_out]
+        kd_l = [x.l for x in warm_bars] + [b['l'] for b in bars_out]
+        kd_c = [x.c for x in warm_bars] + [b['c'] for b in bars_out]
         closes = warm + [b['c'] for b in bars_out]
         emas = R.compute_ema(closes)
         rsi = [None if v != v else v for v in R._rsi_wilder(closes, 14)]
@@ -341,6 +375,14 @@ def premarket_payload(name, now, tf=5):
             b['dif'] = None if dif[j] != dif[j] else round(dif[j], 4)
             b['dea'] = None if dea[j] != dea[j] else round(dea[j], 4)
             b['hist'] = None if hist[j] != hist[j] else round(hist[j], 4)
+        try:
+            if len(warm_bars) == len(warm):
+                sk, sd = _slowkd(kd_h, kd_l, kd_c)
+                koff = len(warm_bars)
+                for i, b in enumerate(bars_out):
+                    b['sk'] = _kd_round(sk[koff + i]); b['sd'] = _kd_round(sd[koff + i])
+        except Exception:
+            pass
     last = None
     last_ts = None
     if pm and pm['px'] is not None and ratio is not None:
@@ -605,6 +647,12 @@ def _build(name, sess_d, in_progress, close_t, close_dt, now, replay, tf=5):
         forming.n = len(day_bars) + 1
         forming.ema = emas[-1]
 
+    try:
+        _kdb = list(warmup) + list(day_bars) + ([forming] if forming else [])
+        sk, sd = _slowkd([b.h for b in _kdb], [b.l for b in _kdb], [b.c for b in _kdb])
+    except Exception:
+        sk = sd = [None] * len(closes_all)
+
     rsi = [None if v != v else v for v in R._rsi_wilder(closes_all, 14)]
     dif, dea, hist = R._macd(closes_all)
     dif = [None if v != v else v for v in dif]
@@ -649,6 +697,7 @@ def _build(name, sess_d, in_progress, close_t, close_dt, now, replay, tf=5):
             'dea': None if dea[j] is None else round(dea[j], 4),
             'hist': None if hist[j] is None else round(hist[j], 4),
             'forming': b is forming,
+            'sk': _kd_round(sk[j]), 'sd': _kd_round(sd[j]),
         })
 
     cur_px = forming.c if forming is not None else (day_bars[-1].c if day_bars else None)

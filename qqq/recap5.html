@@ -26,6 +26,7 @@ canvas{display:block;width:100%}
 #cp{height:420px}
 #cr{height:120px}
 #cm{height:140px}
+#ck{height:130px}
 .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
 .card{position:relative;background:#FFFdf8;border:1px solid #D9D0C3;border-radius:12px;padding:10px 12px}
 .card.star{background:#FFF8E6;border-color:#C9A227}
@@ -70,6 +71,7 @@ footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
   #cp{height:340px}
   #cr{height:100px}
   #cm{height:120px}
+  #ck{height:110px}
 }
 </style>
 </head>
@@ -94,6 +96,7 @@ footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
   <canvas id="cp"></canvas>
   <canvas id="cr"></canvas>
   <canvas id="cm"></canvas>
+  <canvas id="ck"></canvas>
 </div>
 <div class="legend" id="legend">▲ 绿色 = 买Call 进场　▼ 红色 = 买Put 进场　× 出场　虚线 = 持仓中的进场价 / 止损 / 目标　①②③ 信号编号（与下方卡片对应）　信号只按已走完的 5 分钟 K 线判断；已结束且止损或未盈利的信号不显示，持仓中的信号始终显示　★ 当日 R 最高的一笔　时间均为该 5 分钟 K 线的开始时间（美东），收盘出场记为收盘时刻　RSI(14) / MACD(12,26,9) 按 5 分钟收盘价计算，已用前几个交易日的 K 线预热</div>
 <div class="cards" id="cards"></div>
@@ -516,7 +519,29 @@ function drawMACD(){
   drawXAxis(g,d,X,h-bot,w,lay);
   g.strokeStyle=RULE; g.beginPath(); g.moveTo(0,0.5); g.lineTo(w,0.5); g.stroke();
 }
-function renderAll(){ drawPrice(); drawRSI(); drawMACD(); }
+function drawKD(){
+  var c=$('ck'), S=setupCanvas(c); if(!S||!data) return;
+  var g=S.g,w=S.w,h=S.h,d=data,bars=d.bars; if(!bars.length) return;
+  var lay=layout(w), top=16, bot=32, X=xmap(lay,w,slots(d));
+  function Y(v){ return top+(100-v)/100*(h-top-bot); }
+  drawVGrid(g,d,X,top,h-bot);
+  [20,50,80].forEach(function(v){
+    var y=Math.round(Y(v))+0.5; g.strokeStyle=v===50?GRID:'#B9AE9C'; g.setLineDash(v===50?[]:[4,3]);
+    g.beginPath(); g.moveTo(lay.L,y); g.lineTo(w-lay.R,y); g.stroke(); g.setLineDash([]);
+    g.fillStyle=MUTED; g.font='10px '+FONT; g.textAlign='left'; g.textBaseline='middle'; g.fillText(String(v),w-lay.R+4,y);
+  });
+  function line(key,col){ g.strokeStyle=col; g.lineWidth=1.4; g.beginPath(); var started=false;
+    bars.forEach(function(b){ if(b[key]==null){ started=false; return; } var x=X(b.n),y=Y(b[key]); if(!started){g.moveTo(x,y);started=true;} else g.lineTo(x,y); });
+    g.stroke(); }
+  line('sk','#1F6FB2'); line('sd','#D97706');
+  var last=bars[bars.length-1];
+  g.font='bold 11px '+FONT; g.textAlign='left'; g.textBaseline='top';
+  var x0=lay.L+2, parts=[['SlowKD(14,3,3)',INK],['%K '+(last.sk!=null?last.sk.toFixed(1):'—'),'#1F6FB2'],['%D '+(last.sd!=null?last.sd.toFixed(1):'—'),'#D97706']];
+  parts.forEach(function(p){ g.fillStyle=p[1]; g.fillText(p[0],x0,2); x0+=g.measureText(p[0]).width+10; });
+  drawXAxis(g,d,X,h-bot,w,lay);
+  g.strokeStyle=RULE; g.beginPath(); g.moveTo(0,0.5); g.lineTo(w,0.5); g.stroke();
+}
+function renderAll(){ drawPrice(); drawRSI(); drawMACD(); try{ drawKD(); }catch(e){} }
 
 function renderCards(){
   var d=data, el=$('cards');
