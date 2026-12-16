@@ -40,6 +40,13 @@ canvas{display:block;width:100%}
 .legend{font-size:11.5px;color:#5C564C;margin-top:8px}
 footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
 .err{color:#C44536;padding:10px 0}
+.datebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 2px}
+.datebar .dd{font-size:18px;font-weight:800;background:#1F3A5F;color:#fff;border-radius:8px;padding:3px 10px}
+.datebar .ph{font-size:13px;font-weight:700;color:#1F3A5F}
+.datebar a{margin-left:auto;font-size:13px;border:1px solid #D9D0C3;border-radius:8px;padding:5px 10px;background:#FFFdf8}
+.banner.pre{border-color:#C9A227;background:#FFF8E6}
+.banner.pre .bh{color:#7A6230}
+.note{font-size:12.5px;color:#7A6230;margin:2px 0 6px}
 .banner{border-radius:12px;padding:10px 12px;margin:4px 0 8px;border:1.5px solid #D9D0C3;background:#FFFdf8}
 .banner.none{color:#5C564C}
 .banner .bh{font-size:16px;font-weight:800}
@@ -74,6 +81,8 @@ footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
 </div>
 <div class="sub" id="sub"></div>
 <div class="asof" id="asof"></div>
+<div class="datebar" id="datebar"></div>
+<div class="note" id="note" style="display:none"></div>
 <div class="banner none" id="banner"></div>
 <div class="pills" id="pills"></div>
 <div class="err" id="err" style="display:none"></div>
@@ -95,6 +104,7 @@ var FONT='-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Mic
 var qs=new URLSearchParams(location.search);
 var sym=(qs.get('s')||'QQQ').toUpperCase(); if(['QQQ','SPY','SPX'].indexOf(sym)<0) sym='QQQ';
 var cut=qs.get('cut')||'';
+var view=(qs.get('view')==='prev')?'prev':'';
 var day=qs.get('d')||'';
 var data=null, timer=null, seq=0;
 function $(id){return document.getElementById(id);}
@@ -106,9 +116,10 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return
 function setTabs(){ ['QQQ','SPY','SPX'].forEach(function(k){ $('t'+k).className=sym===k?'on':''; }); }
 function load(){
   var my=++seq;
-  var url='/live5data?s='+sym+(day?'&d='+encodeURIComponent(day):'')+(cut?'&cut='+encodeURIComponent(cut):'');
+  var url='/live5data?s='+sym+(day?'&d='+encodeURIComponent(day):'')+(cut?'&cut='+encodeURIComponent(cut):'')+(view?'&view=prev':'');
   fetch(url,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
     if(my!==seq) return;
+    if(d&&!d.ok&&d.mode==='premarket'){ data=d; $('err').style.display='none'; renderHead(); renderBanner(); renderAll(); renderCards(); schedule(d); window.__live5=d; return; }
     if(!d||!d.ok){ showErr((d&&d.error)||'数据读取失败'); schedule(d); return; }
     data=d; $('err').style.display='none';
     renderHead(); renderBanner(); renderAll(); renderCards(); schedule(d);
@@ -118,17 +129,52 @@ function load(){
 function showErr(m){ var e=$('err'); e.style.display='block'; e.textContent=m; }
 function schedule(d){
   if(timer) clearTimeout(timer);
-  var live=d&&d.ok&&d.in_progress;
-  timer=setTimeout(load, (live&&!cut)?20000:300000);
+  var live=d&&d.ok&&(d.in_progress||d.mode==='premarket');
+  var ph=d&&d.phase;
+  var ms=(live&&!cut)?20000:((ph==='premarket'||ph==='overnight'||ph==='post')?30000:120000);
+  timer=setTimeout(load, ms);
+}
+function md(ds){ var p=String(ds||'').split('-'); return p.length===3?(+p[1])+'/'+(+p[2]):ds; }
+function renderDatebar(){
+  var d=data, el=$('datebar');
+  var ph={'premarket':'盘前','regular':'盘中','post':'已收盘','overnight':'夜盘时段','closed_day':'休市'}[d.phase]||'';
+  var txt;
+  if(d.mode==='premarket') txt='数据日期 '+d.session+' · 今日盘前';
+  else if(d.in_progress) txt='数据日期 '+d.session+' · 今日盘中';
+  else if(d.phase==='post' && !view) txt='数据日期 '+d.session+' · 今日收盘';
+  else txt='数据日期 '+d.session+' · 上一交易日';
+  var link;
+  if(view) link='<a href="javascript:void(0)" id="vlink">返回实时</a>';
+  else link='<a href="javascript:void(0)" id="vlink">查看上一交易日复盘</a>';
+  el.innerHTML='<span class="dd">'+esc(txt)+'</span>'+(ph?'<span class="ph">当前：'+ph+'</span>':'')+link;
+  var v=$('vlink'); if(v) v.onclick=function(){ view=view?'':'prev'; load(); };
+  var nt=$('note');
+  if(d.mode==='premarket'&&d.proxy_note){ nt.style.display='block'; nt.textContent=d.proxy_note; } else nt.style.display='none';
 }
 function renderHead(){
   var d=data, s=d.session.split('-');
-  $('title').textContent=(+s[1])+'/'+(+s[2])+' '+d.symbol+' 5分钟 · 实时信号';
+  renderDatebar();
   document.title=d.symbol+' 5分实时信号';
+  if(d.mode==='premarket'){
+    $('title').textContent=(+s[1])+'/'+(+s[2])+' '+d.symbol+' 5分钟 · 盘前实时';
+    $('sub').textContent='';
+    $('asof').innerHTML='<span class="live">实时</span>盘前 · '+esc(d.session)+' · 最新报价 '+(d.price_time_et?esc(d.price_time_et)+' ET（北京 '+esc(d.price_time_bj)+'）':'—')+' · 每 20 秒刷新 · 数据更新 '+esc(d.server_time_bj)+' 北京';
+    var chg0=d.chg_pct, col0=(chg0==null)?INK:(chg0<0?DN:UP);
+    $('pills').innerHTML=
+      '<div class="pill"><span>盘前最新</span><b>'+px(d.last)+'</b></div>'+
+      '<div class="pill"><span>较昨收</span><b style="color:'+col0+'">'+(chg0==null?'—':(chg0>0?'+':'')+Number(chg0).toFixed(2)+'%')+'</b></div>'+
+      '<div class="pill"><span>盘前高 / 低</span><b>'+px(d.high)+' / '+px(d.low)+'</b></div>'+
+      '<div class="pill"><span>昨收</span><b>'+px(d.prior_close)+'</b></div>';
+    return;
+  }
+  $('title').textContent=(+s[1])+'/'+(+s[2])+' '+d.symbol+' 5分钟 · 实时信号';
   $('sub').textContent=d.subtitle||'';
   var a;
   if(d.in_progress) a=(d.replay?'<span class="live">回放</span>':'<span class="live">实时</span>')+'盘中 · '+d.session+' · 截至 '+d.asof_et+' ET（北京 '+d.asof_bj+'）'+(d.replay?'':' · 每 20 秒刷新')+(d.forming?' · 最后一根 K 线未走完，只用于进场/止损触发，不用于判断形态':'');
-  else a='非交易时段 · 显示最近完成的交易日 '+d.session+' · 截至收盘 '+d.asof_et+' ET（北京 '+d.asof_bj+'）';
+  else if(d.phase==='post' && !view) a='已收盘 · 今日 '+d.session+' 交易日 · 截至收盘 '+d.asof_et+' ET（北京 '+d.asof_bj+'）';
+  else if((d.phase==='overnight'||d.phase==='closed_day') && !view) a='夜盘/休市时段 · 显示上一交易日 '+d.session+' · 截至收盘 '+d.asof_et+' ET（北京 '+d.asof_bj+'）';
+  else a='上一交易日复盘 · '+d.session+' · 截至收盘 '+d.asof_et+' ET（北京 '+d.asof_bj+'）';
+  if(!d.in_progress && d.overnight && d.overnight.px!=null) a+=' · 夜盘最新 '+px(d.overnight.px)+(d.overnight.et?'（'+d.overnight.et+' ET）':'');
   a+=' · 数据更新 '+d.server_time_bj+' 北京';
   $('asof').innerHTML=a;
   var chg=d.chg_pct, col=chg<0?DN:UP;
@@ -141,11 +187,16 @@ function renderHead(){
 function sgnR(r){ return r==null?'—':((r>0?'+':'')+Number(r).toFixed(2)+'R'); }
 function renderBanner(){
   var d=data, el=$('banner');
+  if(d.mode==='premarket'){
+    el.className='banner pre';
+    el.innerHTML='<div class="bh">盘前 · 尚未开盘（北京 22:30 / 美东 09:30 开盘）· 规则信号开盘后生成</div><div class="bs">'+esc(d.symbol)+' '+esc(d.session)+' 盘前实时 5 分钟线'+(d.proxy?'（SPY 换算）':'')+'　最新 '+px(d.last)+'</div>';
+    return;
+  }
   var opens=visibleSetups(d).filter(function(s){return s.status==='open';});
   if(!d.in_progress){
     var w=visibleSetups(d).length;
     el.className='banner none';
-    el.innerHTML='<div class="bh">当前无信号</div><div class="bs">非交易时段 · '+esc(d.session)+' 收盘后共 '+w+' 笔盈利信号'+(d.hidden_closed?'（已隐藏 '+d.hidden_closed+' 笔止损信号）':'')+'</div>';
+    el.innerHTML='<div class="bh">当前无信号</div><div class="bs">'+esc(d.session)+' 收盘后共 '+w+' 笔盈利信号'+(d.hidden_closed?'（已隐藏 '+d.hidden_closed+' 笔止损信号）':'')+'</div>';
     return;
   }
   if(!opens.length){
@@ -184,7 +235,7 @@ function xmap(lay,w,nSlots){
   var pw=w-lay.L-lay.R;
   return function(n){ return lay.L+(n-0.5)/nSlots*pw; };
 }
-function slots(d){ return Math.max(d.early_close?42:78, d.bars.length); }
+function slots(d){ if(d.mode==='premarket') return Math.max(66, d.bars.length); return Math.max(d.early_close?42:78, d.bars.length); }
 function timeTicks(d){
   var out=[], bars=d.bars;
   for(var i=0;i<bars.length;i++){ var m=+bars[i].hm.slice(3,5); if(m%30===0) out.push({n:bars[i].n,hm:bars[i].hm}); }
@@ -194,7 +245,7 @@ function drawXAxis(g,d,X,y,w,lay){
   g.fillStyle=MUTED; g.font='10px '+FONT; g.textAlign='center'; g.textBaseline='top';
   var ticks=timeTicks(d), lastX=-1e9;
   ticks.forEach(function(t){ var x=X(t.n); if(x-lastX<34) return; g.fillText(t.hm,x,y+3); lastX=x; });
-  g.textAlign='left'; g.fillText('K线编号 (09:30 = 1) · 美东时间', lay.L, y+16);
+  g.textAlign='left'; g.fillText(d.mode==='premarket'?'盘前 5 分钟线 (04:00 起) · 美东时间':'K线编号 (09:30 = 1) · 美东时间', lay.L, y+16);
 }
 function drawVGrid(g,d,X,y0,y1){
   g.strokeStyle=GRID; g.lineWidth=1;
@@ -234,9 +285,10 @@ function events(d){
 
 function drawPrice(){
   var c=$('cp'), S=setupCanvas(c); if(!S||!data) return;
-  var g=S.g,w=S.w,h=S.h,d=data,bars=d.bars; if(!bars.length) return;
+  var g=S.g,w=S.w,h=S.h,d=data,bars=d.bars;
+  if(!bars.length){ g.fillStyle=MUTED; g.font='14px '+FONT; g.textAlign='center'; g.textBaseline='middle'; g.fillText(d.mode==='premarket'?(d.proxy_note||'暂无今日盘前 5 分钟线'):'暂无数据', w/2, h/2); return; }
   var lay=layout(w), top=22, bot=34, X=xmap(lay,w,slots(d));
-  var lo=Math.min(d.low,d.prior_close), hi=Math.max(d.high,d.prior_close);
+  var lo=Math.min(d.low==null?d.prior_close:d.low,d.prior_close), hi=Math.max(d.high==null?d.prior_close:d.high,d.prior_close);
   bars.forEach(function(b){ if(b.ema!=null){lo=Math.min(lo,b.ema);hi=Math.max(hi,b.ema);} });
   visibleSetups(d).forEach(function(s){ if(s.status==='open'){ [s.entry_px,s.stop,s.t1,s.t2].forEach(function(v){ if(v!=null){ lo=Math.min(lo,v); hi=Math.max(hi,v);} }); } });
   var pad=(hi-lo)*0.10||1; var y0=lo-pad*0.75, y1=hi+pad*1.25;
@@ -453,7 +505,7 @@ function renderAll(){ drawPrice(); drawRSI(); drawMACD(); }
 function renderCards(){
   var d=data, el=$('cards');
   var vis=visibleSetups(d);
-  if(!vis.length){ el.innerHTML='<div class="card"><div class="rs">当日没有盈利的入场</div></div>'; return; }
+  if(!vis.length){ el.innerHTML='<div class="card"><div class="rs">'+(d.mode==='premarket'?'盘前不生成规则信号，开盘后按已走完的 5 分钟 K 线生成':'当日没有盈利的入场')+'</div></div>'; return; }
   el.innerHTML=vis.map(function(s){
     var rtxt, rcol;
     if(s.status==='open'){ rtxt='持仓中'; rcol=INK; }

@@ -12,6 +12,7 @@ warmed up on prior sessions. Never places orders.
 from __future__ import annotations
 
 import copy
+import shutil
 import json
 import os
 import subprocess
@@ -147,12 +148,240 @@ def _opt(direction):
     return 'Call' if direction == 'long' else 'Put'
 
 
-def payload(symbol='QQQ', day=None, cut=None):
+CLI_BIN = os.environ.get('LONGBRIDGE_BIN') or shutil.which('longbridge') or '/usr/local/bin/longbridge'
+
+
+def _cli_json(args, timeout=40):
+    """Run a read-only Longbridge market-data command; returns parsed JSON list."""
+    if not args or args[0] not in ('kline', 'quote'):
+        raise PermissionError('market data only')
+    out = None
+    if os.path.isfile(CLI_BIN) and os.access(CLI_BIN, os.X_OK):
+        try:
+            r = subprocess.run([CLI_BIN] + list(args) + ['--format', 'json'], capture_output=True, text=True, timeout=timeout)
+            if r.returncode == 0 and (r.stdout or '').strip():
+                out = r.stdout
+        except (subprocess.TimeoutExpired, OSError):
+            out = None
+    if out is None:
+        return _run(args, timeout)
+    dec = json.JSONDecoder()
+    t = out.strip()
+    docs, i = [], 0
+    while i < len(t):
+        while i < len(t) and t[i].isspace():
+            i += 1
+        if i >= len(t):
+            break
+        o, j = dec.raw_decode(t, i)
+        docs.append(o)
+        i = j
+    rows = []
+    for d in docs:
+        if isinstance(d, list):
+            rows.extend(d)
+    return rows
+
+
+def _ext_bars(lb, d):
+    """5m bars for date d including overnight/pre/post sessions (CLI --session all)."""
+    def fn():
+        raw = _cli_json(['kline', 'history', lb, '--period', '5m', '--start', d.isoformat(),
+                         '--end', d.isoformat(), '--session', 'all'], 40)
+        out = []
+        for b in raw or []:
+            try:
+                ts = datetime.fromisoformat(str(b.get('time') or b.get('timestamp')).replace('Z', '+00:00')).astimezone(ET)
+                out.append({'ts': ts, 'o': float(b['open']), 'h': float(b['high']), 'l': float(b['low']),
+                            'c': float(b['close']), 'v': float(b.get('volume') or 0),
+                            'session': str(b.get('session') or 'Intraday')})
+            except Exception:
+                continue
+        out.sort(key=lambda x: x['ts'])
+        return out
+    return _cached(('x', lb, d.isoformat()), 15, fn, stale_ok=True)
+
+
+def _quote_full(lb):
+    def fn():
+        d = _cli_json(['quote', lb], 12)
+        q = d[0] if isinstance(d, list) and d else d
+        return q if isinstance(q, dict) else None
+    try:
+        return _cached(('qf', lb), TTL_QUOTE, fn, stale_ok=True)
+    except Exception:
+        return None
+
+
+def _phase(now):
+    """premarket | regular | post | overnight | closed_day (ET)."""
+    d = now.date()
+    t = now.time()
+    if not R.is_trading_day(d):
+        # weekend / holiday: overnight runs Sun 20:00 -> Mon 04:00 etc.
+        return 'closed_day'
+    if t < dtime(4, 0):
+        return 'overnight'
+    if t < dtime(9, 30):
+        return 'premarket'
+    if t < R.session_close_time(d):
+        return 'regular'
+    if t < dtime(20, 0):
+        return 'post'
+    return 'overnight'
+
+
+def _ext_px(q, key):
+    x = (q or {}).get(key)
+    if not isinstance(x, dict):
+        return None
+    try:
+        px = float(x.get('last'))
+    except (TypeError, ValueError):
+        return None
+    ts = None
+    if x.get('timestamp'):
+        try:
+            ts = datetime.fromisoformat(str(x['timestamp']).replace('Z', '+00:00')).astimezone(ET)
+        except Exception:
+            ts = None
+    return {'px': px, 'ts': ts}
+
+
+def _prev_close_for(name, d):
+    """Regular-session close of the trading day before d."""
+    lb = SYMS[name]
+    prev = R.prev_trading_day(d)
+    try:
+        v = R.daily_close_on(_daily(lb), prev)
+        if v is not None:
+            return v
+    except Exception:
+        pass
+    return None
+
+
+def premarket_payload(name, now):
+    today = now.date()
+    src_name = 'SPY' if name == 'SPX' else name
+    lb = SYMS[src_name]
+    t0 = time.time()
+    try:
+        bars = [b for b in _ext_bars(lb, today) if b['session'] == 'Pre' and b['ts'].date() == today
+                and dtime(4, 0) <= b['ts'].time() < dtime(9, 30)]
+    except Exception as e:
+        bars = []
+        err = str(e)[:160]
+    q_src = _quote_full(lb)
+    pm = _ext_px(q_src, 'pre_market')
+    prev_src = _prev_close_for(src_name, today)
+    ratio = 1.0
+    proxy = name == 'SPX'
+    prev = prev_src
+    if proxy:
+        spx_prev = _prev_close_for('SPX', today)
+        if spx_prev and prev_src:
+            ratio = spx_prev / prev_src
+            prev = spx_prev
+        else:
+            ratio = None
+    if ratio is None:
+        bars = []
+    bars_out = []
+    base = datetime.combine(today, dtime(4, 0), tzinfo=ET)
+    for b in bars:
+        n = int((b['ts'] - base).total_seconds() // 300) + 1
+        bars_out.append({'n': n, 'hm': b['ts'].strftime('%H:%M'),
+                         'o': round(b['o'] * ratio, 4), 'h': round(b['h'] * ratio, 4),
+                         'l': round(b['l'] * ratio, 4), 'c': round(b['c'] * ratio, 4),
+                         'ema': None, 'rsi': None, 'dif': None, 'dea': None, 'hist': None, 'forming': False})
+    # indicators on premarket closes, warmed with prior regular-session closes
+    if bars_out:
+        try:
+            warm_raw = _warmup_raw(SYMS[src_name], today - timedelta(days=LOOKBACK_DAYS), R.prev_trading_day(today))
+            warm = [x.c * ratio for x in R.all_rth_bars(warm_raw, R.session_close_time)]
+        except Exception:
+            warm = []
+        closes = warm + [b['c'] for b in bars_out]
+        emas = R.compute_ema(closes)
+        rsi = [None if v != v else v for v in R._rsi_wilder(closes, 14)]
+        dif, dea, hist = R._macd(closes)
+        off = len(warm)
+        for i, b in enumerate(bars_out):
+            j = off + i
+            b['ema'] = round(emas[j], 4)
+            b['rsi'] = None if rsi[j] is None else round(rsi[j], 3)
+            b['dif'] = None if dif[j] != dif[j] else round(dif[j], 4)
+            b['dea'] = None if dea[j] != dea[j] else round(dea[j], 4)
+            b['hist'] = None if hist[j] != hist[j] else round(hist[j], 4)
+    last = None
+    last_ts = None
+    if pm and pm['px'] is not None and ratio is not None:
+        last = pm['px'] * ratio
+        last_ts = pm['ts']
+    elif bars_out:
+        last = bars_out[-1]['c']
+    if bars_out:
+        # mark the last bar forming if its 5 minutes are not over
+        lb_ts = base + timedelta(minutes=5 * (bars_out[-1]['n'] - 1))
+        if now < lb_ts + timedelta(minutes=5):
+            bars_out[-1]['forming'] = True
+        if last is not None:
+            bars_out[-1]['c'] = round(last, 4)
+            bars_out[-1]['h'] = max(bars_out[-1]['h'], round(last, 4))
+            bars_out[-1]['l'] = min(bars_out[-1]['l'], round(last, 4))
+    hi = max([b['h'] for b in bars_out] + ([last] if last is not None else [])) if (bars_out or last is not None) else None
+    lo = min([b['l'] for b in bars_out] + ([last] if last is not None else [])) if (bars_out or last is not None) else None
+    asof = last_ts or now
+    note = ''
+    if proxy:
+        note = 'SPX 指数盘前无报价，下图为 SPY 盘前 5 分钟线按昨收比例换算（SPY×%.4f），仅供参考；22:30 开盘后显示 SPX 实时信号' % ratio if ratio else 'SPX 指数盘前无报价，22:30 开盘后更新'
+    elif not bars_out:
+        note = '暂无今日盘前 5 分钟线'
+    return {
+        'ok': True, 'mode': 'premarket', 'phase': 'premarket', 'symbol': name,
+        'session': today.isoformat(), 'data_date': today.isoformat(),
+        'in_progress': False, 'premarket': True, 'proxy': proxy, 'proxy_ratio': round(ratio, 6) if (proxy and ratio) else None,
+        'proxy_note': note,
+        'prior_close': prev, 'prior_label': ('昨收 %.2f' % prev) if prev else '',
+        'open': bars_out[0]['o'] if bars_out else None, 'high': hi, 'low': lo, 'last': last,
+        'chg_pct': round((last / prev - 1.0) * 100.0, 2) if (last is not None and prev) else None,
+        'gap_txt': '', 'subtitle': '',
+        'box': None, 'bars': bars_out, 'n_closed': len(bars_out), 'setups': [], 'visible': [], 'open_nums': [],
+        'hidden_closed': 0, 'early_close': False,
+        'asof_et': asof.astimezone(ET).strftime('%H:%M:%S'), 'asof_bj': _bj_txt(asof),
+        'price_time_et': last_ts.strftime('%H:%M:%S') if last_ts else None,
+        'price_time_bj': _bj_txt(last_ts) if last_ts else None,
+        'server_time_bj': datetime.now(BJ).strftime('%Y-%m-%d %H:%M:%S'),
+        'prev_session': R.prev_trading_day(today).isoformat(),
+        'build_ms': int((time.time() - t0) * 1000),
+        'source': '长桥 Longbridge ' + lb + (' (SPY 换算)' if proxy else ''),
+    }
+
+
+def _overnight_info(name):
+    lb = SYMS['SPY'] if name == 'SPX' else SYMS[name]
+    q = _quote_full(lb)
+    ov = _ext_px(q, 'overnight')
+    if not ov:
+        return None
+    px = ov['px']
+    if name == 'SPX':
+        today = datetime.now(ET).date()
+        a, b = _prev_close_for('SPX', today + timedelta(days=1)), _prev_close_for('SPY', today + timedelta(days=1))
+        return None
+    return {'px': px, 'et': ov['ts'].strftime('%H:%M') if ov['ts'] else None,
+            'bj': _bj_txt(ov['ts']) if ov['ts'] else None}
+
+def payload(symbol='QQQ', day=None, cut=None, view=None):
     """cut='HH:MM' replays a past session as if it were that ET time (testing)."""
     name = _norm(symbol)
     if not name:
         return {'ok': False, 'error': '只支持 QQQ、SPY 或 SPX'}
     now = datetime.now(ET)
+    phase = _phase(now)
+    if not day and not cut and (view or '') != 'prev' and phase == 'premarket':
+        return _cached(('pm', name, int(time.time() // 5)), 5, lambda: premarket_payload(name, datetime.now(ET)))
     if day:
         try:
             sess_d = date.fromisoformat(str(day).strip()[:10])
@@ -390,6 +619,8 @@ def _build(name, sess_d, in_progress, close_t, close_dt, now, replay):
     last_px = cur_px if cur_px is not None else last_bar.c
     return {
         'ok': True, 'symbol': name, 'session': sess_d.isoformat(),
+        'mode': 'session', 'phase': _phase(datetime.now(ET)), 'data_date': sess_d.isoformat(),
+        'overnight': (_overnight_info(name) if _phase(datetime.now(ET)) in ('overnight', 'closed_day') else None),
         'in_progress': bool(in_progress), 'replay': replay, 'forming': forming is not None,
         'early_close': sess.early_close,
         'close_et': close_t.strftime('%H:%M'),
