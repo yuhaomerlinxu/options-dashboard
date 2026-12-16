@@ -82,7 +82,7 @@ footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
   <canvas id="cr"></canvas>
   <canvas id="cm"></canvas>
 </div>
-<div class="legend">▲ 买Call 进场　▼ 买Put 进场　× 出场　①②③ 信号编号（与下方卡片对应）　信号只按已走完的 5 分钟 K 线判断；已结束且止损或未盈利的信号不显示，持仓中的信号始终显示　★ 当日 R 最高的一笔　时间均为该 5 分钟 K 线的开始时间（美东），收盘出场记为收盘时刻　RSI(14) / MACD(12,26,9) 按 5 分钟收盘价计算，已用前几个交易日的 K 线预热</div>
+<div class="legend">▲ 绿色 = 买Call 进场　▼ 红色 = 买Put 进场　× 出场　虚线 = 持仓中的进场价 / 止损 / 目标　①②③ 信号编号（与下方卡片对应）　信号只按已走完的 5 分钟 K 线判断；已结束且止损或未盈利的信号不显示，持仓中的信号始终显示　★ 当日 R 最高的一笔　时间均为该 5 分钟 K 线的开始时间（美东），收盘出场记为收盘时刻　RSI(14) / MACD(12,26,9) 按 5 分钟收盘价计算，已用前几个交易日的 K 线预热</div>
 <div class="cards" id="cards"></div>
 <footer>事后复盘，仅供学习交流，不构成投资建议</footer>
 </div>
@@ -212,9 +212,9 @@ function visibleSetups(d){ return (d.setups||[]).filter(shown); }
 function events(d){
   var ev={};
   visibleSetups(d).forEach(function(s){
-    if(!s.triggered||s.fill_n==null) return;
-    var ek='in|'+s.fill_n+'|'+s.direction;
-    if(!ev[ek]) ev[ek]={kind:'in',n:s.fill_n,px:s.entry_px,dir:s.direction,nums:[]};
+    if(!s.triggered||s.entry_n==null) return;
+    var ek='in|'+s.entry_n+'|'+s.direction;
+    if(!ev[ek]) ev[ek]={kind:'in',n:s.entry_n,px:s.entry_px,dir:s.direction,nums:[]};
     ev[ek].nums.push(s.vnum||s.num);
     if(s.status==='closed'){
       var xk='out|'+s.exit_n+'|'+s.exit_reason+'|'+(s.exit_at_close?'c':'');
@@ -238,6 +238,7 @@ function drawPrice(){
   var lay=layout(w), top=22, bot=34, X=xmap(lay,w,slots(d));
   var lo=Math.min(d.low,d.prior_close), hi=Math.max(d.high,d.prior_close);
   bars.forEach(function(b){ if(b.ema!=null){lo=Math.min(lo,b.ema);hi=Math.max(hi,b.ema);} });
+  visibleSetups(d).forEach(function(s){ if(s.status==='open'){ [s.entry_px,s.stop,s.t1,s.t2].forEach(function(v){ if(v!=null){ lo=Math.min(lo,v); hi=Math.max(hi,v);} }); } });
   var pad=(hi-lo)*0.10||1; var y0=lo-pad*0.75, y1=hi+pad*1.25;
   function Y(p){ return top+(y1-p)/(y1-y0)*(h-top-bot); }
   var placed=[];
@@ -310,6 +311,18 @@ function drawPrice(){
   g.font='10px '+FONT; g.fillStyle=MUTED; g.textAlign='left'; g.textBaseline='bottom';
   var gt=(d.gap_txt||'').replace('跳空','').trim(); g.fillText(gt,lay.L+1,Y(bars[0].o)-3);
   placed.push({x0:lay.L,y0:Y(bars[0].o)-15,x1:lay.L+g.measureText(gt).width+2,y1:Y(bars[0].o)-2});
+  // open trades: dashed entry / stop / target lines from the entry bar to the right edge
+  visibleSetups(d).forEach(function(s){
+    if(s.status!=='open'||s.entry_n==null) return;
+    var x0=X(s.entry_n)-bw/2, x1=w-lay.R;
+    var lines=[[s.entry_px,'#1F3A5F','进 '+px(s.entry_px)],[s.stop,'#8A4B08','止损 '+px(s.stop)],[s.t1,'#5C564C','1R '+px(s.t1)],[s.t2,'#5C564C','2R '+px(s.t2)]];
+    lines.forEach(function(L){
+      if(L[0]==null) return;
+      var y=Math.round(Y(L[0]))+0.5;
+      g.strokeStyle=L[1]; g.lineWidth=1.1; g.setLineDash([5,4]);
+      g.beginPath(); g.moveTo(x0,y); g.lineTo(x1,y); g.stroke(); g.setLineDash([]);
+    });
+  });
   // numbered setups
   visibleSetups(d).forEach(function(s){
     var b=bars[s.signal_n-1]; if(!b) return;
@@ -322,19 +335,66 @@ function drawPrice(){
     g.fillStyle='#fff'; g.font='bold 10px '+FONT; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(s.vnum||s.num),x,cy+0.5);
     placed.push({x0:x-9,y0:cy-9,x1:x+9,y1:cy+9});
   });
-  // entry / exit markers + time tags
-  events(d).forEach(function(e){
+  // entry / exit markers + tags (drawn last so they sit on top)
+  var CALL_C='#1B7F4B', PUT_C='#C62828', EXIT_C='#1C1916';
+  var FS=(w<520?11:12);
+  function tag(txt,x,y,col,prefer){
+    g.font='bold '+FS+'px '+FONT;
+    var tw=g.measureText(txt).width+8, th=FS+6;
+    var best=null;
+    var dys=prefer==='above'?[-1,1]:[1,-1];
+    var dxs=[0,1.5,-1.5,3,-3,5,-5,7,-7];
+    var step=X(2)-X(1);
+    for(var lvl=0; lvl<10 && (!best||best.s>0); lvl++){
+      for(var k=0;k<dys.length;k++){
+        var dir=dys[k];
+        var cy = dir<0 ? y-12-lvl*(th+3)-th : y+12+lvl*(th+3);
+        for(var q=0;q<dxs.length;q++){
+          var cx=x+dxs[q]*step;
+          var x0=cx-tw/2; x0=Math.max(lay.L,Math.min(x0,w-lay.R-tw));
+          var r={x0:x0,y0:cy,x1:x0+tw,y1:cy+th};
+          if(r.y0<2||r.y1>h-bot+2) continue;
+          var sc=hits(r)+lvl*0.4+Math.abs(dxs[q])*0.15+(k===1?0.3:0);
+          if(!best||sc<best.s) best={s:sc,r:r};
+        }
+      }
+    }
+    if(!best) return;
+    var r=best.r; placed.push(r);
+    // leader line from marker to tag if the tag was moved away
+    var tcx=(r.x0+r.x1)/2, tcy=(r.y0+r.y1)/2;
+    if(Math.abs(tcx-x)>step*1.2 || Math.abs(tcy-y)>th+16){
+      g.strokeStyle=col; g.lineWidth=0.8; g.setLineDash([2,2]);
+      g.beginPath(); g.moveTo(x,y); g.lineTo(tcx, tcy>y?r.y0:r.y1); g.stroke(); g.setLineDash([]);
+    }
+    g.fillStyle='#FFFFFF'; g.strokeStyle=col; g.lineWidth=1.2;
+    g.beginPath();
+    if(g.roundRect) g.roundRect(r.x0,r.y0,tw,th,4); else g.rect(r.x0,r.y0,tw,th);
+    g.fill(); g.stroke();
+    g.fillStyle=col; g.textAlign='center'; g.textBaseline='middle';
+    g.fillText(txt,(r.x0+r.x1)/2,(r.y0+r.y1)/2+0.5);
+  }
+  var evs=events(d);
+  // markers first (so tags avoid them), then tags
+  evs.forEach(function(e){
     var x=X(e.n), y=Y(e.px);
     if(e.kind==='in'){
-      g.fillStyle=NAVY; g.beginPath();
-      if(e.dir==='long'){ g.moveTo(x,y-6); g.lineTo(x-5.5,y+4); g.lineTo(x+5.5,y+4); }
-      else { g.moveTo(x,y+6); g.lineTo(x-5.5,y-4); g.lineTo(x+5.5,y-4); }
-      g.closePath(); g.fill();
-      label(e.txt,x,y,NAVY,'10px '+FONT,e.dir==='long'?'below':'above');
+      var col=e.dir==='long'?CALL_C:PUT_C;
+      g.fillStyle=col; g.strokeStyle='#FFFFFF'; g.lineWidth=1.5; g.beginPath();
+      if(e.dir==='long'){ g.moveTo(x,y-10); g.lineTo(x-8,y+4); g.lineTo(x+8,y+4); }
+      else { g.moveTo(x,y+10); g.lineTo(x-8,y-4); g.lineTo(x+8,y-4); }
+      g.closePath(); g.fill(); g.stroke();
+      placed.push({x0:x-9,y0:y-11,x1:x+9,y1:y+11});
     }else{
-      g.strokeStyle=BRN; g.lineWidth=1.6; g.beginPath(); g.moveTo(x-4.5,y-4.5); g.lineTo(x+4.5,y+4.5); g.moveTo(x+4.5,y-4.5); g.lineTo(x-4.5,y+4.5); g.stroke();
-      label(e.txt,x,y,BRN,'10px '+FONT,'above');
+      g.strokeStyle='#FFFFFF'; g.lineWidth=5; g.beginPath(); g.moveTo(x-7,y-7); g.lineTo(x+7,y+7); g.moveTo(x+7,y-7); g.lineTo(x-7,y+7); g.stroke();
+      g.strokeStyle=EXIT_C; g.lineWidth=2.6; g.beginPath(); g.moveTo(x-7,y-7); g.lineTo(x+7,y+7); g.moveTo(x+7,y-7); g.lineTo(x-7,y+7); g.stroke();
+      placed.push({x0:x-8,y0:y-8,x1:x+8,y1:y+8});
     }
+  });
+  evs.forEach(function(e){
+    var x=X(e.n), y=Y(e.px);
+    if(e.kind==='in') tag(e.txt,x,y,e.dir==='long'?CALL_C:PUT_C,e.dir==='long'?'below':'above');
+    else tag(e.txt,x,y,EXIT_C,'above');
   });
   // breakout
   if(bx&&bx.breakout_n&&bars[bx.breakout_n-1]){
