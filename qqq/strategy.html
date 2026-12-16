@@ -209,8 +209,12 @@ function px(x,n){ if(x==null||!isFinite(x)) return '—'; n=n??(Math.abs(x)>=100
 function tip(html, text){ return html+' <span class="info">ℹ<span>'+text+'</span></span>'; }
 function resize(cv){
   const r=cv.getBoundingClientRect(), dp=window.devicePixelRatio||1;
-  cv.width=Math.max(1,r.width*dp); cv.height=Math.max(1,(parseInt(cv.getAttribute('height'))||220)*dp);
-  const g=cv.getContext('2d'); g.setTransform(dp,0,0,dp,0,0); return {g,w:r.width,h:parseInt(cv.getAttribute('height'))||220};
+  let w=r.width||cv.clientWidth||(cv.parentElement&&cv.parentElement.clientWidth)||0;
+  let h=r.height||parseInt(cv.getAttribute('height'))||220;
+  if(w<2) w=cv.parentElement?cv.parentElement.clientWidth:300;
+  if(w<2) w=300;
+  cv.width=Math.max(1,Math.round(w*dp)); cv.height=Math.max(1,Math.round(h*dp));
+  const g=cv.getContext('2d'); g.setTransform(dp,0,0,dp,0,0); return {g,w:w,h:h};
 }
 function drawSpotGex(cv, d, which){
   const {g,w,h}=resize(cv);
@@ -275,12 +279,41 @@ function drawSpotGex(cv, d, which){
     g.fillText(hh(t0), pad.l, h-6); g.fillText(hh(t1), w-pad.r-32, h-6);
   }
 }
+function dataLabel(d){
+  const bits=[];
+  if(d.asof_et) bits.push(d.asof_et);
+  else if(d.session_date) bits.push(d.session_date);
+  return bits.join(' ') || '';
+}
 function drawTS(cv,d){
   const {g,w,h}=resize(cv); g.clearRect(0,0,w,h);
   const snaps=d.snaps||[], cur=d.current_snap;
   const pts=snaps.concat(cur?[cur]:[]);
   const pad={l:44,r:44,t:12,b:20};
-  if(pts.length<1){ g.fillStyle='#64748b'; g.fillText('等待连续快照', 16, h/2); return; }
+  if(pts.length<1){ g.fillStyle='#64748b'; g.font='12px sans-serif'; g.fillText('等待连续快照', 16, h/2); return; }
+  if(pts.length===1){
+    const p=pts[0];
+    g.fillStyle='#94a3b8'; g.font='12px sans-serif';
+    g.fillText('仅当前值'+(dataLabel(d)?' · '+dataLabel(d):''), pad.l, 22);
+    const rows=[['GEX by Vol', p.gex_vol, '#38bdf8'], ['GEX by OI', p.gex_oi, '#4ade80']];
+    const mx=Math.max(1, ...rows.map(r=>Math.abs(r[1]||0)));
+    const maxw=Math.max(40, (w-pad.l-pad.r-100)/2);
+    const mid=pad.l+8+maxw;
+    rows.forEach((r,i)=>{
+      const y=70+i*70;
+      const val=r[1]||0;
+      const bw=Math.max(2, Math.abs(val)/mx*maxw);
+      g.fillStyle='#cbd5e1'; g.font='12px sans-serif';
+      g.fillText(r[0], pad.l, y-12);
+      g.strokeStyle='#334155'; g.beginPath(); g.moveTo(mid, y-4); g.lineTo(mid, y+22); g.stroke();
+      g.fillStyle=r[2];
+      if(val>=0) g.fillRect(mid, y, bw, 16); else g.fillRect(mid-bw, y, bw, 16);
+      g.fillStyle='#e2e8f0'; g.font='13px sans-serif';
+      const tx = val>=0 ? mid+bw+8 : mid+8;
+      g.fillText(money(val), tx, y+13);
+    });
+    return;
+  }
   const t0=pts[0].t, t1=pts[pts.length-1].t||t0+1;
   const X=t=>pad.l+(t-t0)/Math.max(t1-t0,1)*(w-pad.l-pad.r);
   const vos=pts.map(p=>p.gex_vol), ois=pts.map(p=>p.gex_oi);
@@ -300,7 +333,26 @@ function drawCand(cv,d){
   const {g,w,h}=resize(cv); g.clearRect(0,0,w,h);
   const run=d.running||[];
   const pad={l:44,r:10,t:12,b:20};
-  if(!run.length){return}
+  if(!run.length){
+    const L0=d.levels||{};
+    const ks=['gamma_peak','core_magnet','vwas_long','vwas_short','max_pain','poc'].map(k=>L0[k]).filter(v=>v!=null&&isFinite(v));
+    if(d.last!=null) ks.push(d.last);
+    if(!ks.length){ g.fillStyle='#64748b'; g.font='12px sans-serif'; g.fillText('暂无候选路径', 16, h/2); return; }
+    let lo=Math.min(...ks), hi=Math.max(...ks);
+    const p=(hi-lo)*0.12||1; lo-=p; hi+=p;
+    const Y=v=>pad.t+(hi-v)/(hi-lo)*(h-pad.t-pad.b);
+    const cols={gamma_peak:'#22d3ee',core_magnet:'#a78bfa',vwas_long:'#34d399',vwas_short:'#fb7185',max_pain:'#f97316',poc:'#fbbf24'};
+    g.setLineDash([4,3]);
+    [['gamma_peak','Gamma Peak'],['core_magnet','Core Magnet'],['vwas_long','VWAS L'],['vwas_short','VWAS S'],['max_pain','Max Pain'],['poc','POC']].forEach(([k,lab])=>{
+      if(L0[k]==null) return;
+      g.strokeStyle=cols[k]; g.beginPath(); g.moveTo(pad.l,Y(L0[k])); g.lineTo(w-pad.r,Y(L0[k])); g.stroke();
+      g.fillStyle=cols[k]; g.font='10px sans-serif'; g.fillText(lab+' '+px(L0[k]), pad.l+4, Y(L0[k])-3);
+    });
+    g.setLineDash([]);
+    if(d.last!=null){ g.strokeStyle='#e2e8f0'; g.beginPath(); g.moveTo(pad.l,Y(d.last)); g.lineTo(w-pad.r,Y(d.last)); g.stroke(); }
+    g.fillStyle='#94a3b8'; g.font='11px sans-serif'; g.fillText(dataLabel(d), pad.l, h-6);
+    return;
+  }
   const keys=['poc','vwap'];
   let lo=Math.min(...run.map(r=>Math.min(r.poc,r.vwap,r.spot)));
   let hi=Math.max(...run.map(r=>Math.max(r.poc,r.vwap,r.spot)));
@@ -327,7 +379,13 @@ function drawCand(cv,d){
 }
 function drawSmile(cv,d){
   const {g,w,h}=resize(cv); g.clearRect(0,0,w,h);
-  const sm=d.smile||[]; if(!sm.length) return;
+  const raw=d.smile||[]; if(!raw.length) return;
+  const vals=raw.flatMap(x=>[x.call,x.put]).filter(v=>v>0&&isFinite(v)).sort((a,b)=>a-b);
+  const med=vals.length?vals[Math.floor(vals.length/2)]:0.3;
+  const cap=Math.max(1.5, med*6);
+  const ok=v=>v!=null&&isFinite(v)&&v>0&&v<=cap;
+  const sm=raw.map(x=>({k:x.k, call:ok(x.call)?x.call:null, put:ok(x.put)?x.put:null})).filter(x=>x.call!=null||x.put!=null);
+  if(!sm.length) return;
   const pad={l:36,r:10,t:12,b:22};
   const ks=sm.map(x=>x.k), ivs=sm.flatMap(x=>[x.call,x.put]).filter(v=>v>0);
   const lo=Math.min(...ks), hi=Math.max(...ks), i0=0, i1=Math.max(...ivs)*1.05;
@@ -337,7 +395,7 @@ function drawSmile(cv,d){
   [['call','#34d399'],['put','#fb7185']].forEach(([k,c])=>{
     g.strokeStyle=c; g.lineWidth=1.5; g.beginPath();
     let on=0;
-    sm.forEach(p=>{ if(p[k]==null) return; const x=X(p.k),y=Y(p[k]); on++===1?g.moveTo(x,y):g.lineTo(x,y); });
+    sm.forEach(p=>{ if(p[k]==null) return; const x=X(p.k),y=Y(p[k]); if(on++===0) g.moveTo(x,y); else g.lineTo(x,y); });
     g.stroke();
   });
   g.fillStyle='#64748b'; g.font='10px sans-serif';
@@ -463,11 +521,7 @@ function render(d){
   $('gexleg').innerHTML=`Zero Gamma ${cls(L.zero_gamma)}　Major + ${cls(L.major_pos)}　Major − ${cls(L.major_neg)}　GEX by Vol ${money(L.gex_vol_total)}　GEX by OI ${money(L.gex_oi_total)}`;
   const mc=(d.maxchg||[]).map(r=>`<tr><td>${r.window}</td><td>${px(r.k)}</td><td>${r.gex==null?'—':money(r.gex)}</td></tr>`).join('');
   $('gexTbl').innerHTML='<div style="color:#94a3b8;margin-bottom:3px">MAX CHANGE GEX</div><table>'+mc+'</table>';
-  drawSpotGex($('gexCv'), d, 'gex');
-  drawSpotGex($('flowCv'), d, 'flow');
-  drawTS($('tsCv'), d);
-  drawCand($('candCv'), d);
-  drawSmile($('smileCv'), d);
+  drawAllCharts(d);
   $('foot').innerHTML =
     [['Zero Gamma',px(L.zero_gamma),'#fbbf24'],
      ['Major Pos Gamma',px(L.major_pos),'#34d399'],
@@ -517,7 +571,20 @@ function render(d){
       <div class="note">${(C.formulas&&C.formulas.watch)||''}</div>`;
   const notes=[d.history_note, d.source&&d.source.gex, d.source&&d.source.pushed, d.source&&d.source.asof, d.source&&d.source.flow, d.source&&d.source.weights, '自动刷新：常规时段约 12 秒。'].filter(Boolean);
   $('notes').textContent=notes.join('  ·  ');
-  requestAnimationFrame(()=>{ drawSpotGex($('gexCv'), d, 'gex'); drawSpotGex($('flowCv'), d, 'flow'); drawTS($('tsCv'), d); drawCand($('candCv'), d); drawSmile($('smileCv'), d); renderTree(d); });
+  requestAnimationFrame(()=>{ drawAllCharts(d); try{ renderTree(d); }catch(e){} });
+  setTimeout(()=>drawAllCharts(d), 250);
+  setTimeout(()=>drawAllCharts(d), 1000);
+}
+function drawAllCharts(d){
+  if(!d || d.error) return;
+  const jobs=[
+    ()=>drawSpotGex($('gexCv'), d, 'gex'),
+    ()=>drawSpotGex($('flowCv'), d, 'flow'),
+    ()=>drawTS($('tsCv'), d),
+    ()=>drawCand($('candCv'), d),
+    ()=>drawSmile($('smileCv'), d),
+  ];
+  jobs.forEach(fn=>{ try{ fn(); }catch(e){ console.warn('chart', e); } });
 }
 let DATA=null, loading=false;
 async function load(){
@@ -533,6 +600,8 @@ async function load(){
 $('rf').onclick=load;
 $('exp').onchange=()=>{ $('load').style.display='block'; $('load').textContent='正在切换到期日…'; $('app').style.display='none'; load(); };
 window.addEventListener('resize', ()=>{ if(DATA) render(DATA); });
+window.addEventListener('pageshow', ()=>{ if(DATA) drawAllCharts(DATA); });
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && DATA) drawAllCharts(DATA); });
 load();
 setInterval(()=>{ const et=new Date().toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}); load(); }, 12000);
 </script>
