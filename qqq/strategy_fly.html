@@ -2,310 +2,346 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>蝶式机会雷达</title>
 <style>
 :root{--bg:#070b14;--card:#101826;--line:#1c2a3d;--txt:#d7e0ee;--mut:#7d8b9d;--cyan:#5eead4;--green:#34d399;--red:#fb7185;}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif}
 a{color:#9cd5ff;text-decoration:none}
-#wrap{max-width:1180px;margin:0 auto;padding:12px 14px 70px}
+#wrap{max-width:1180px;margin:0 auto;padding:12px 14px 24px}
 header.hero{text-align:center;padding:8px 0 10px}
-header.hero h1{margin:0;font-size:28px;font-weight:750;letter-spacing:.08em;background:linear-gradient(180deg,#ecfeff,#5eead4 55%,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px rgba(94,234,212,.35))}
+header.hero h1{margin:0;font-size:28px;font-weight:750;letter-spacing:.08em;background:linear-gradient(180deg,#ecfeff,#5eead4 55%,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent}
 #clocks{display:inline-flex;gap:16px;margin-top:8px;padding:6px 16px;border:1px solid var(--line);border-radius:10px;color:var(--mut);font-size:13px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:12px 0}
-.bar select,.bar button{background:#0a121c;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
-.bar button.p{background:#1d4ed8;border-color:#1d4ed8;cursor:pointer}
-.bar button#rf{background:#1d4ed8;border:0;cursor:pointer}
+.bar select,.bar button{background-color:#0a121c;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;-webkit-appearance:none;appearance:none}
+.bar select{padding-right:22px;background-image:linear-gradient(45deg,transparent 50%,#9fb3c8 50%),linear-gradient(135deg,#9fb3c8 50%,transparent 50%);background-position:calc(100% - 13px) 50%,calc(100% - 8px) 50%;background-size:5px 5px;background-repeat:no-repeat;min-width:72px}
+.bar select option{background:#0a121c;color:#d7e0ee}
+.bar button{background:#1d4ed8;border-color:#1d4ed8;cursor:pointer}
 .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 @media(max-width:900px){.stats{grid-template-columns:1fr 1fr 1fr}}
+@media(max-width:520px){.stats{grid-template-columns:1fr 1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.card h3{margin:0 0 4px;font-size:11px;color:var(--mut)}
-.card .v{font-size:20px;font-weight:700}
-.card .s{font-size:11px;color:var(--mut);margin-top:3px;line-height:1.4}
+.card h3{margin:0 0 4px;font-size:11px;color:var(--mut);font-weight:500}
+.v{font-size:20px;font-weight:700}
+.s{font-size:11px;color:var(--mut);margin-top:3px;line-height:1.45}
 .sec h2{margin:4px 0 10px;font-size:20px;color:#7dd3fc}
-.dec{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media(max-width:800px){.dec{grid-template-columns:1fr}}
-.rng{margin:6px 0}
-.rng .lab{font-size:12px;color:var(--mut);width:110px;display:inline-block}
-.track{display:inline-block;height:12px;background:#1a2430;border-radius:6px;width:calc(100% - 220px);position:relative;vertical-align:middle}
-.track i{position:absolute;top:0;height:100%;border-radius:6px;background:#5eead4;opacity:.85}
-.track b{position:absolute;top:-3px;width:2px;height:18px;background:#fff}
-.badge{font-size:11px;padding:2px 8px;border-radius:8px;background:#3f1d2a;color:#fb7185}
-.badge.ok{background:#11332a;color:#34d399}
 .gridwrap{display:grid;grid-template-columns:1.15fr 1fr;gap:10px}
+.gridwrap>*,.sec,.card{min-width:0}
+.tscroll{max-width:100%}
 @media(max-width:900px){.gridwrap{grid-template-columns:1fr}}
-table.fly{width:100%;border-collapse:separate;border-spacing:4px;font-size:12px}
-table.fly th{color:var(--mut);font-weight:500;padding:4px}
-table.fly td{text-align:center;background:#13202e;border-radius:8px;padding:6px 2px;cursor:pointer;color:#cbd5e1}
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.fly{width:100%;border-collapse:separate;border-spacing:3px;font-size:12px}
+table.fly th{color:var(--mut);font-weight:500;padding:3px;white-space:nowrap}
+table.fly td{text-align:center;background:#13202e;border-radius:7px;padding:5px 2px;cursor:pointer;color:#e2e8f0;min-width:40px}
 table.fly td.empty{background:transparent;color:#334155;cursor:default}
 table.fly td.on{outline:2px solid #38bdf8}
-table.fly .cp{display:block;color:#64748b;font-size:10px}
-#pnl{width:100%;height:280px}
-.pnlstats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.up{color:#34d399}.dn{color:#fb7185}
+table.fly td.neg{color:#fca5a5}
+table.fly .cp{display:block;color:#94a3b8;font-size:9px}
+table.fly th.ctr{text-align:right;padding-right:4px}
+table.fly td.mk,table.fly th.mk{background:transparent;text-align:left;cursor:default;font-size:10px;padding:0 2px;white-space:nowrap;min-width:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:6px 0 2px;font-size:11px}
+.legend span i{display:inline-block;width:10px;height:3px;margin-right:4px;vertical-align:middle}
+#pnl{display:block;width:100%;height:320px}
+.pnlstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+@media(max-width:600px){.pnlstats{grid-template-columns:1fr 1fr}}
+.up{color:#34d399}.dn{color:#fb7185}.amber{color:#fbbf24}
 .note{font-size:11px;color:#667787;margin-top:8px;line-height:1.45}
-.info{cursor:help;color:#22d3ee;font-size:11px;border:1px solid #164e63;border-radius:50%;width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;position:relative;margin-left:6px;vertical-align:middle}
-.info span{display:none;position:absolute;z-index:20;left:0;top:18px;width:300px;background:#0b1220;border:1px solid var(--line);color:#cbd5e1;padding:8px;border-radius:8px;font-size:11px;font-weight:400;line-height:1.45;box-shadow:0 8px 24px #000a;text-align:left}
-.info:hover span{display:block}
+table.legs{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+table.legs th,table.legs td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.legs th{color:var(--mut);font-weight:500}
+table.legs td:first-child,table.legs th:first-child,table.legs td:last-child{text-align:left}
+.flag{color:#fbbf24}
 .estcomp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
 @media(max-width:800px){.estcomp{grid-template-columns:1fr 1fr}}
 .estcomp div{background:#0d1520;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.wbar{height:6px;background:#1a2430;border-radius:4px;margin-top:6px;overflow:hidden}
-.wbar i{display:block;height:100%;background:#22d3ee}
-.legs{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
-.legs div{background:#0d1520;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
-nav.bot{position:fixed;bottom:6px;left:8px;z-index:99;font:12px sans-serif;background:#111a;padding:3px 8px;border-radius:6px}
-.info{cursor:help;color:#22d3ee;font-size:11px}
-#load{color:var(--mut);text-align:center;padding:24px}
-.amber{color:#fbbf24}
+table.refs{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+table.refs td,table.refs th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}
+table.refs th{color:var(--mut);font-weight:500}
+table.refs td:first-child,table.refs th:first-child{text-align:left}
+nav.bot{margin:18px auto 10px;max-width:1180px;padding:6px 14px;font:12px sans-serif;color:var(--mut)}
+nav.bot a{margin-right:12px}
+#load{color:var(--mut);text-align:center;padding:24px;line-height:1.6}
+.src{font-size:12px;color:#9fb3c8;margin:4px 0 8px}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:8px;background:#13202e;border:1px solid var(--line);margin-right:6px}
+.pill.warn{color:#fbbf24;border-color:#854d0e}
 </style>
 </head>
 <body>
-<nav class="bot">
-<a href="/" style="color:#9cf;margin-right:10px">期权看板</a>
-<a href="/qqq" style="color:#9cf;margin-right:10px">QQQ实时</a>
-<a href="/strategy?symbol=QQQ" style="color:#9cf;margin-right:10px">策略雷达</a>
-<a href="/strategy/fly?symbol=SPX" style="color:#fff;margin-right:10px">蝶式雷达</a>
-<a href="/funds" style="color:#9cf">对冲基金</a>
-</nav>
 <div id="wrap">
   <header class="hero">
     <h1>蝶式机会雷达</h1>
     <div id="clocks"><span id="bj">北京：—</span><span id="et">美东：—</span></div>
   </header>
   <div class="bar">
-    <button class="p" id="latest">最新</button>
+    <button id="latest">最新</button>
     <select id="sym"><option>SPX</option><option>SPY</option><option>QQQ</option></select>
     <select id="exp"></select>
-    <span class="s" id="meta" style="color:#7d8b9d;font-size:12px"></span>
-    <span style="margin-left:auto"></span>
-    <select id="typ"><option value="auto">Call / Put 择优</option><option value="C">仅 Call</option><option value="P">仅 Put</option></select>
+    <select id="typ"><option value="C">仅 Call</option><option value="P">仅 Put</option><option value="auto">Call / Put 同列（取中间价较低者）</option></select>
     <button id="rf">刷新</button>
+    <span class="s" id="meta" style="font-size:12px"></span>
   </div>
-  <div id="load">正在加载期权链，第一次大约 20–40 秒…</div>
+  <div id="load">正在加载期权链与买卖盘…<br><span class="s">SPY / QQQ 第一次加载要逐个读取各腿买卖盘，可能需要约 1 分钟；之后会快很多。</span></div>
   <div id="app" style="display:none">
+    <div class="src" id="src"></div>
     <div class="stats" id="stats"></div>
     <section class="sec" style="margin-top:16px">
       <div class="card" id="estcard">
-        <div class="s">收盘预估 <span class="info">ℹ<span id="esttip"></span></span></div>
+        <div class="s">收盘预估 <span id="estmodel" class="pill"></span></div>
         <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;margin-top:6px">
           <div>
             <div class="v" id="estv" style="font-size:28px">—</div>
             <div class="s" id="estmeta"></div>
           </div>
-          <div style="flex:1;min-width:240px" id="estranges"></div>
+          <div style="flex:1;min-width:220px" id="estranges"></div>
         </div>
         <div class="estcomp" id="estcomp"></div>
       </div>
     </section>
     <section class="sec" style="margin-top:16px">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <h2>蝶式机会雷达</h2>
-        <span id="fit" class="badge">—</span>
-      </div>
+      <h2>蝶式中心 × 翼展</h2>
       <div class="card" style="margin-bottom:10px">
-        <div class="s">蝶式动态决策</div>
-        <div class="dec">
-          <div><div class="s">收盘目标</div><div class="v" id="tgt">—</div>
-            <div style="margin-top:10px" class="s">剩余走势范围</div>
-            <div id="ranges"></div>
-          </div>
-          <div><div class="s">蝶式中心 / 翼展</div><div class="v" id="selv">—</div>
-            <div class="s" id="rhl" style="margin-top:18px"></div>
-          </div>
-        </div>
+        <div class="s">参照价位与所选中心的距离（所选中心 − 参照价位，点）</div>
+        <div class="tscroll"><table class="refs" id="refs"></table></div>
       </div>
       <div class="gridwrap">
         <div class="card">
-          <div class="s">核心中心 × 翼展 <span id="gn"></span></div>
-          <div style="overflow:auto"><table class="fly" id="grid"></table></div>
-          <div class="note">浅低 · 深高。格子为 1 手买入蝶式成本（美元）。— 表示缺腿报价。点击格子选中结构。</div>
+          <div class="s">成本热力表：1 手买入蝶式的中间价成本（美元）<span id="gn"></span></div>
+          <div class="legend" id="legend"></div>
+          <div class="tscroll"><table class="fly" id="grid"></table></div>
+          <div class="note">颜色越深成本越高。* = 有腿没有买卖盘、用最新成交价。† = 中间价 ≤ 0（报价异常）。— = 缺腿报价。点格子选中该结构。中心右侧标出离该中心最近的参照价位。</div>
         </div>
         <div class="card">
-          <div class="s">收益盆地　到期损益（绿/红）· 当前价值（蓝）· 盈亏平衡</div>
-          <canvas id="pnl" height="280"></canvas>
+          <div class="s">到期损益（绿）· 当前理论价值 − 成本（蓝）· 盈亏平衡 · 参照价位</div>
+          <canvas id="pnl" height="320"></canvas>
           <div class="pnlstats" id="pnlst"></div>
+          <div class="note" id="probnote"></div>
         </div>
       </div>
       <div class="card" style="margin-top:10px">
-        <div class="s">当前查看结构</div>
-        <div class="legs" id="legs"></div>
+        <div class="s">当前查看结构：各腿报价</div>
+        <div class="tscroll"><table class="legs" id="legs"></table></div>
       </div>
     </section>
     <p class="note" id="notes"></p>
   </div>
 </div>
+<nav class="bot">
+<a href="/">期权看板</a>
+<a href="/qqq">QQQ实时</a>
+<a href="/strategy?symbol=QQQ">策略雷达</a>
+<a href="/strategy/fly?symbol=SPX" style="color:#fff">蝶式雷达</a>
+<a href="/spx/recap5">SPY/SPX 5分钟复盘</a>
+<a href="/funds">对冲基金</a>
+</nav>
 <script>
 const $ = id => document.getElementById(id);
 const qs=new URLSearchParams(location.search);
 let SYM=(qs.get('symbol')||qs.get('s')||'SPX').toUpperCase();
 if(!['SPX','SPY','QQQ'].includes(SYM)) SYM='SPX';
 $('sym').value=SYM;
-$('sym').onchange=()=>location.href='/strategy/fly?symbol='+$('sym').value;
+if(qs.get('typ')) $('typ').value=qs.get('typ');
+$('sym').onchange=()=>location.href='/strategy/fly?symbol='+$('sym').value+'&typ='+$('typ').value;
 function clocks(){
   const now=new Date();
   const fmt=(tz)=>{
     const p=new Intl.DateTimeFormat('en-GB',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(now);
     const g=t=>p.find(x=>x.type===t).value;
-    return g('year')+g('month')+g('day')+' '+g('hour')+':'+g('minute')+':'+g('second');
+    return g('year')+'-'+g('month')+'-'+g('day')+' '+g('hour')+':'+g('minute')+':'+g('second');
   };
   $('bj').textContent='北京：'+fmt('Asia/Shanghai');
   $('et').textContent='美东：'+fmt('America/New_York');
 }
 clocks(); setInterval(clocks,1000);
-function px(x,n=2){ if(x==null||!isFinite(x)) return '—'; return Number(x).toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n}); }
-function usd(x){ if(x==null||!isFinite(x)) return '—'; const s=x<0?'−':(x>0?'+':''); return s+'$'+Math.abs(x).toFixed(2); }
-let DATA=null, SEL=null;
-function resize(cv){
-  const r=cv.getBoundingClientRect(), dp=window.devicePixelRatio||1;
-  cv.width=Math.max(1,r.width*dp); cv.height=Math.max(1,280*dp);
-  const g=cv.getContext('2d'); g.setTransform(dp,0,0,dp,0,0); return {g,w:r.width,h:280};
+function ok(x){ return x!=null && isFinite(x); }
+function px(x,n=2){ if(!ok(x)) return '—'; return Number(x).toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n}); }
+function usd(x){ if(!ok(x)) return '—'; const s=x<0?'−':(x>0?'+':''); return s+'$'+Math.abs(x).toFixed(2); }
+function d$(x){ if(!ok(x)) return '—'; const s=x<0?'−':''; return s+'$'+Math.abs(x).toFixed(2); }
+let DATA=null, SEL=null, loading=false, t0=0;
+function setupCanvas(cv, cssH){
+  const rect=cv.getBoundingClientRect();
+  let w=rect.width||cv.clientWidth||cv.parentElement.clientWidth||300;
+  if(!(w>20)) w=300;
+  const dp=window.devicePixelRatio||1;
+  cv.width=Math.round(w*dp); cv.height=Math.round(cssH*dp);
+  const g=cv.getContext('2d'); g.setTransform(dp,0,0,dp,0,0);
+  return {g,w,h:cssH};
 }
 function drawPnl(d){
-  const p=d.pnl; const {g,w,h}=resize($('pnl')); g.clearRect(0,0,w,h);
-  if(!p||!p.xs){ g.fillStyle='#64748b'; g.fillText('选择一个蝶式结构', 16, 40); return; }
-  const pad={l:44,r:12,t:16,b:24};
-  const xs=p.xs, ys=p.ys, yn=p.ynow||[];
-  const all=ys.concat(yn.filter(v=>v!=null),[0]);
-  let lo=Math.min(...all), hi=Math.max(...all); const pp=(hi-lo)*0.1||10; lo-=pp; hi+=pp;
-  const x0=xs[0], x1=xs[xs.length-1];
-  const X=x=>pad.l+(x-x0)/Math.max(x1-x0,1)*(w-pad.l-pad.r);
-  const Y=v=>pad.t+(hi-v)/(hi-lo)*(h-pad.t-pad.b);
-  // zero
-  g.strokeStyle='#334155'; g.beginPath(); g.moveTo(pad.l,Y(0)); g.lineTo(w-pad.r,Y(0)); g.stroke();
-  // spot
-  g.setLineDash([4,3]); g.strokeStyle='#94a3b8'; g.beginPath(); g.moveTo(X(d.last),pad.t); g.lineTo(X(d.last),h-pad.b); g.stroke();
-  g.setLineDash([]); g.fillStyle='#94a3b8'; g.font='10px sans-serif'; g.fillText('参考 '+px(d.last), X(d.last)+4, pad.t+10);
-  // expiry pnl
-  g.beginPath();
-  xs.forEach((x,i)=>{ const y=Y(ys[i]); i?g.lineTo(X(x),y):g.moveTo(X(x),y); });
-  g.strokeStyle='#34d399'; g.lineWidth=2; g.stroke();
-  // fill profit green / loss red roughly by segments
-  // current BS
-  g.beginPath(); let on=0;
-  xs.forEach((x,i)=>{ if(yn[i]==null) return; const y=Y(yn[i]); on++===1?g.moveTo(X(x),y):g.lineTo(X(x),y); });
-  g.strokeStyle='#38bdf8'; g.lineWidth=1.4; g.stroke();
-  // BE dots
-  (p.be||[]).forEach(b=>{ g.fillStyle='#60a5fa'; g.beginPath(); g.arc(X(b),Y(0),4,0,7); g.fill(); });
-  g.fillStyle='#64748b'; g.font='10px sans-serif';
-  g.fillText(px(x0,0), pad.l, h-6); g.fillText(px(x1,0), w-pad.r-28, h-6);
-  g.fillText(usd(hi), 2, pad.t+8); g.fillText(usd(lo), 2, h-pad.b);
+  try{
+    const p=d.pnl; const {g,w,h}=setupCanvas($('pnl'),320); g.clearRect(0,0,w,h);
+    if(!p||!p.xs||!p.xs.length){ g.fillStyle='#64748b'; g.font='12px sans-serif'; g.fillText('没有可画的蝶式结构（缺报价）', 16, 40); return; }
+    const pad={l:58,r:12,t:44,b:26};
+    const xs=p.xs, ys=p.ys, yn=p.ynow||[];
+    const all=ys.concat(yn.filter(v=>v!=null),[0]);
+    let lo=Math.min(...all), hi=Math.max(...all); const pp=(hi-lo)*0.08||10; lo-=pp; hi+=pp;
+    const x0=xs[0], x1=xs[xs.length-1];
+    const X=x=>pad.l+(x-x0)/Math.max(x1-x0,1e-9)*(w-pad.l-pad.r);
+    const Y=v=>pad.t+(hi-v)/(hi-lo)*(h-pad.t-pad.b);
+    // bands
+    const R=(d.close_estimate)||{};
+    const band=(rng,col)=>{ if(!rng) return; const a=Math.max(rng[0],x0), b=Math.min(rng[1],x1); if(b<=a) return; g.fillStyle=col; g.fillRect(X(a),pad.t,X(b)-X(a),h-pad.t-pad.b); };
+    band(R.range_75,'rgba(14,165,233,0.07)');
+    band(R.range_50,'rgba(94,234,212,0.10)');
+    // profit zone between breakevens
+    if(p.be){ const a=Math.max(p.be[0],x0), b=Math.min(p.be[1],x1); if(b>a){ g.fillStyle='rgba(52,211,153,0.10)'; g.fillRect(X(a),pad.t,X(b)-X(a),h-pad.t-pad.b);} }
+    g.strokeStyle='#334155'; g.beginPath(); g.moveTo(pad.l,Y(0)); g.lineTo(w-pad.r,Y(0)); g.stroke();
+    // reference lines with staggered labels
+    const refs=(d.refs||[]).filter(r=>r.value>=x0 && r.value<=x1 && r.key!=='spot');
+    g.font='10px sans-serif';
+    const rowsEnd=[-100,-100,-100];
+    refs.sort((a,b)=>a.value-b.value).forEach(r=>{
+      const x=X(r.value);
+      g.setLineDash([3,3]); g.strokeStyle=r.color; g.lineWidth=1; g.beginPath(); g.moveTo(x,pad.t); g.lineTo(x,h-pad.b); g.stroke(); g.setLineDash([]);
+      const lab=r.label; const tw=g.measureText(lab).width;
+      let lx=Math.min(Math.max(x-tw/2,pad.l),w-pad.r-tw);
+      let row=rowsEnd.findIndex(e=>lx>e+4); if(row<0) row=2;
+      rowsEnd[row]=lx+tw;
+      g.fillStyle=r.color; g.fillText(lab,lx,12+row*11);
+    });
+    // spot
+    if(ok(d.last)&&d.last>=x0&&d.last<=x1){ g.setLineDash([5,3]); g.strokeStyle='#fbbf24'; g.beginPath(); g.moveTo(X(d.last),pad.t); g.lineTo(X(d.last),h-pad.b); g.stroke(); g.setLineDash([]); }
+    // expiry pnl
+    g.beginPath(); xs.forEach((x,i)=>{ const y=Y(ys[i]); i?g.lineTo(X(x),y):g.moveTo(X(x),y); });
+    g.strokeStyle='#34d399'; g.lineWidth=2; g.stroke(); g.lineWidth=1;
+    // current value
+    g.beginPath(); let started=false;
+    xs.forEach((x,i)=>{ if(yn[i]==null) return; const y=Y(yn[i]); if(!started){g.moveTo(X(x),y); started=true;} else g.lineTo(X(x),y); });
+    g.strokeStyle='#38bdf8'; g.lineWidth=1.4; g.stroke(); g.lineWidth=1;
+    // BE
+    (p.be||[]).forEach((b,i)=>{ if(b<x0||b>x1) return; g.fillStyle='#60a5fa'; g.beginPath(); g.arc(X(b),Y(0),4,0,7); g.fill();
+      g.fillStyle='#93c5fd'; const t=px(b); g.fillText(t, Math.min(Math.max(X(b)-g.measureText(t).width/2,pad.l), w-pad.r-g.measureText(t).width), Y(0)+14); });
+    // center
+    const s=d.sel||{};
+    if(ok(s.center)&&s.center>=x0&&s.center<=x1){ g.fillStyle='#e2e8f0'; g.fillText('中心 '+px(s.center,s.center>=1000?0:1), X(s.center)+3, h-pad.b-4); }
+    g.fillStyle='#64748b';
+    g.fillText(px(x0,0), pad.l, h-8); const t1=px(x1,0); g.fillText(t1, w-pad.r-g.measureText(t1).width, h-8);
+    g.fillText(usd(hi), 2, pad.t+8); g.fillText(usd(lo), 2, h-pad.b);
+    if(ok(p.max_profit)){ g.fillStyle='#34d399'; const t='最大盈利 '+usd(p.max_profit); }
+  }catch(e){ console.error('pnl', e); }
 }
 function shade(cost, lo, hi){
   if(cost==null) return '';
   const t=hi===lo?0:(cost-lo)/(hi-lo);
-  const a=0.25+0.55*t;
+  const a=0.18+0.6*Math.max(0,Math.min(1,t));
   return 'background:rgba(56,189,248,'+a.toFixed(2)+')';
 }
 function render(d){
-  if(d.error){ $('load').textContent='加载失败：'+d.error; return; }
+  if(d.error){ $('load').style.display='block'; $('load').textContent='加载失败：'+d.error; return; }
   $('load').style.display='none'; $('app').style.display='block';
   document.title=d.symbol+' 蝶式雷达';
   const ex=$('exp');
   ex.innerHTML=(d.exps||[]).map(e=>'<option '+(e===d.expiry?'selected':'')+'>'+e+'</option>').join('');
-  $('meta').textContent=(d.asof_et||'')+(d.approx?'　'+d.approx:'')+'　'+ (d.n_quotes||0)+' 条报价';
+  const kindTxt={spxw:'富途 SPXW 真实期权链', 'spy-proxy':'SPY 期权换算（回退）', longbridge:'长桥期权链'}[d.chain_kind]||'';
+  $('src').innerHTML='<span class="pill'+(d.chain_kind==='spy-proxy'?' warn':'')+'">数据源：'+(d.source_label||kindTxt)+'</span>'
+    +'<span class="pill">数据截至 '+(d.asof_et||'—')+'</span>'
+    +(d.pushed_bj?'<span class="pill">推送 '+d.pushed_bj+' 北京</span>':'')
+    +'<span class="pill'+(d.in_rth?'':' warn')+'">'+(d.session||'')+'</span>'
+    +'<span class="pill">报价 '+d.n_quotes+' 条，其中有买卖盘 '+d.n_bidask+' 条</span>';
+  $('meta').textContent='';
   const p=d.pnl||{}, s=d.sel||{};
+  const basisTxt=p.basis==='mid'?'买卖盘中间价':(p.basis==='last'?'含最新成交价（有腿无买卖盘）':'');
   $('stats').innerHTML =
-    `<div class="card"><h3>指数现价</h3><div class="v amber">${px(d.last)}</div><div class="s">${d.asof_et||''}</div></div>
-     <div class="card"><h3>合约到期</h3><div class="v" style="font-size:18px">${d.expiry||'—'}</div><div class="s">${d.contract||''}　${d.tte||''}</div></div>
-     <div class="card"><h3>所选蝶式中心 / 翼展</h3><div class="v" style="font-size:18px">${s.center?px(s.center,0)+' / '+s.wing+'点': '—'}</div><div class="s">${s.cp? (s.cp==='C'?'Call':'Put'):''}</div></div>
-     <div class="card"><h3>组合买入成本</h3><div class="v">${s.cost!=null?('$'+s.cost.toFixed(2)):'—'}</div><div class="s">到期最大亏损同等金额</div></div>
-     <div class="card"><h3>到期盈亏平衡点</h3><div class="v" style="font-size:16px">${p.be?px(p.be[0])+' / '+px(p.be[1]):'—'}</div><div class="s">${p.inside?'参考价在盈利区内':'参考价在盈利区外，距最近边界 '+(p.edge??'—')+'点'}</div></div>
-     <div class="card"><h3>到期最大盈利</h3><div class="v up">${p.max_profit!=null?usd(p.max_profit):'—'}</div><div class="s">峰值收益 / 成本 ${p.pct!=null?(p.pct.toFixed(1)+'%'):'—'}</div></div>`;
+    '<div class="card"><h3>现价</h3><div class="v amber">'+px(d.last)+'</div><div class="s">'+(d.asof_et||'')+'</div></div>'
+   +'<div class="card"><h3>合约到期</h3><div class="v" style="font-size:18px">'+(d.expiry||'—')+'</div><div class="s">'+(d.tte||'')+'</div></div>'
+   +'<div class="card"><h3>所选中心 / 翼展</h3><div class="v" style="font-size:18px">'+(s.center!=null?px(s.center,s.center>=1000?0:1)+' / '+s.wing+'点':'—')+'</div><div class="s">'+(s.cp?(s.cp==='C'?'Call':'Put'):'')+(s.center!=null&&ok(d.target)?'　距收盘预估 '+(s.center-d.target>=0?'+':'−')+Math.abs(s.center-d.target).toFixed(2)+' 点':'')+'</div></div>'
+   +'<div class="card"><h3>中间价成本（1 手）</h3><div class="v">'+(ok(s.cost)?d$(s.cost):'—')+'</div><div class="s">'+basisTxt+'</div></div>'
+   +'<div class="card"><h3>自然价成本（对手价）</h3><div class="v">'+(ok(s.natural)?d$(s.natural):'—')+'</div><div class="s">整个蝶式买卖价差 '+(ok(s.ba_width)?d$(s.ba_width):'—')+'</div></div>'
+   +'<div class="card"><h3>到期盈亏平衡点</h3><div class="v" style="font-size:16px">'+(p.be?px(p.be[0])+' / '+px(p.be[1]):'—')+'</div><div class="s">'+(p.be?(p.inside?'现价在两点之间':'现价在两点之外，距最近一点 '+(p.edge??'—')+' 点'):'')+'</div></div>';
   const est=d.close_estimate||{};
-  $('estv').textContent=px(est.estimate!=null?est.estimate:d.target, 2);
-  $('esttip').textContent=est.formula||'';
-  const wr=est.in_rth?'盘中':'非盘中，按整段交易时段尚未开始';
-  const src=(est.chain_source==='futu'||d.chain_source==='futu')?'富途 OpenAPI SPX/SPXW':(est.chain_source||d.chain_source||'');
-  const pbj=est.pushed_bj||d.pushed_bj||'';
+  $('estv').textContent=px(est.estimate, 2);
+  $('estmodel').textContent=(est.model?('模型 '+est.model):'')+(est.blend_mode?(' · '+est.blend_mode):'');
   $('estmeta').textContent=(est.asof_bj?('数据 '+est.asof_bj+' 北京 / '+(est.asof_et||'')):'')
-    +(pbj?('　推送 '+pbj+' 北京时间'):'')
-    +(src?('　来源 '+src):'')
-    +(est.em_close!=null?('　收盘前预期波动 ±'+px(est.em_close,2)):'')
-    +(est.atm_iv!=null?('　IV '+(100*est.atm_iv).toFixed(1)+'%'):'')
-    +'　'+wr;
-  const mk2=(lab,rng,col)=>{
-    if(!rng) return '';
-    return `<div class="rng"><span class="lab">${lab}</span><span class="s">${px(rng[0])} – ${px(rng[1])}</span></div>`;
-  };
-  $('estranges').innerHTML=mk2('50% 区间',est.range_50,'#5eead4')+mk2('75% 区间',est.range_75,'#0e7490')
-    +(est.note?('<div class="s" style="margin-top:4px">'+est.note+'</div>'):'');
+    +(d.estimate_source?('　'+d.estimate_source):'')
+    +(est.atm_iv!=null?('　ATM IV '+(100*est.atm_iv).toFixed(1)+'%'):'')
+    +(est.em_close!=null?('　到期前预期波动 ±'+px(est.em_close)):'');
+  $('estranges').innerHTML=(est.range_50?'<div class="s">50% 区间　'+px(est.range_50[0])+' – '+px(est.range_50[1])+'</div>':'')
+    +(est.range_75?'<div class="s">75% 区间　'+px(est.range_75[0])+' – '+px(est.range_75[1])+'</div>':'')
+    +(est.error?'<div class="s">收盘预估不可用：'+est.error+'</div>':'');
   $('estcomp').innerHTML=(est.components||[]).map(c=>
-    `<div><div class="s">${c.name}</div><div class="v" style="font-size:16px">${px(c.value,2)}</div>
-     <div class="s">权重 ${(100*(c.weight||0)).toFixed(1)}%</div>
-     <div class="wbar"><i style="width:${(100*(c.weight||0)).toFixed(1)}%"></i></div></div>`
-  ).join('');
-  $('tgt').textContent=px(d.target,2);
-  $('selv').textContent=s.center? (px(s.center,0)+' / '+s.wing+'点 · '+(s.cp||'')) : '—';
-  $('fit').textContent=d.fit||'—';
-  $('fit').className='badge'+(d.fit==='适配'?' ok':'');
-  const R=d.ranges||{};
-  const lo=R['90']?R['90'][0]:d.last, hi=R['90']?R['90'][1]:d.last;
-  const span=Math.max(hi-lo,1);
-  const mk=(lab,rng,col)=>{
-    if(!rng) return '';
-    const l=((rng[0]-lo)/span*100); const w=((rng[1]-rng[0])/span*100);
-    return `<div class="rng"><span class="lab">${lab}</span><span class="track"><i style="left:${l}%;width:${w}%;background:${col}"></i></span> <span class="s">${px(rng[0])} – ${px(rng[1])}</span></div>`;
-  };
-  $('ranges').innerHTML=mk('90% 预期',R['90'],'#155e75')+mk('75% 预期',R['75'],'#0e7490')+mk('50% 预期',R['50'],'#5eead4')
-    +(R.low!=null?`<div class="s" style="margin-top:6px">已走高低点　低 ${px(R.low)} · 高 ${px(R.high)}</div>`:'');
-  $('rhl').textContent=R.low!=null?('低 '+px(R.low)+'　高 '+px(R.high)):'';
+    '<div><div class="s">'+c.name+'</div><div class="v" style="font-size:16px">'+px(c.value,2)+'</div><div class="s">权重 '+(100*(c.weight||0)).toFixed(1)+'%</div></div>').join('');
+  // refs table
+  const refs=d.refs||[];
+  $('refs').innerHTML='<tr><th>参照</th>'+refs.map(r=>'<th style="color:'+r.color+'">'+r.label+'</th>').join('')+'</tr>'
+    +'<tr><td>价位</td>'+refs.map(r=>'<td>'+px(r.value)+'</td>').join('')+'</tr>'
+    +'<tr><td>中心 '+(s.center!=null?px(s.center,s.center>=1000?0:1):'')+' 相对</td>'+refs.map(r=>'<td>'+(ok(r.dist)?(r.dist>0?'+':'')+r.dist.toFixed(2):'—')+'</td>').join('')+'</tr>';
+  $('legend').innerHTML=refs.map(r=>'<span><i style="background:'+r.color+'"></i>'+r.label+' '+px(r.value)+'</span>').join('');
   // grid
   const wings=(d.grid&&d.grid[0]&&d.grid[0].cells||[]).map(c=>c.wing);
   const costs=d.grid?d.grid.flatMap(r=>r.cells.map(c=>c.cost).filter(v=>v!=null)):[];
-  const clo=Math.min(...costs,0), chi=Math.max(...costs,1);
-  let th='<tr><th>中心</th>'+wings.map(w=>'<th>'+w+'点</th>').join('')+'</tr>';
-  let body=(d.grid||[]).map(r=>{
-    const onC=SEL?Math.abs(r.center-SEL.center)<1e-6: (s&&Math.abs(r.center-(s.center||0))<1e-6);
-    return '<tr><th>'+px(r.center, r.center>=1000?0:2)+'</th>'+r.cells.map(c=>{
+  const clo=costs.length?Math.min(...costs):0, chi=costs.length?Math.max(...costs):1;
+  const rows=d.grid||[];
+  const marks=rows.map(()=>[]);
+  refs.filter(r=>r.key!=='spot'||true).forEach(r=>{
+    if(!rows.length) return;
+    let bi=0; rows.forEach((row,i)=>{ if(Math.abs(row.center-r.value)<Math.abs(rows[bi].center-r.value)) bi=i; });
+    const step=rows.length>1?Math.abs(rows[1].center-rows[0].center):1;
+    if(Math.abs(rows[bi].center-r.value)<=step*1.01) marks[bi].push(r);
+  });
+  let th='<tr><th class="ctr">中心</th><th class="mk">参照</th>'+wings.map(w=>'<th>'+w+'点</th>').join('')+'</tr>';
+  let body=rows.map((r,ri)=>{
+    const onC=s&&Math.abs(r.center-(s.center||-1))<1e-6;
+    return '<tr><th class="ctr"'+(onC?' style="color:#38bdf8"':'')+'>'+px(r.center, r.center>=1000?0:1)+'</th>'
+      +'<td class="mk">'+marks[ri].map(m=>'<span style="color:'+m.color+'">◀'+m.label+'</span>').join(' ')+'</td>'
+      +r.cells.map(c=>{
       if(c.cost==null) return '<td class="empty">—</td>';
-      const on=onC && s && c.wing===s.wing;
-      return '<td class="'+(on?'on':'')+'" data-c="'+r.center+'" data-w="'+c.wing+'" style="'+shade(c.cost,clo,chi)+'">'
-        +c.cost.toFixed(c.cost>=100?0:1)+'<span class="cp">'+(c.cp||'')+'</span></td>';
+      const on=onC && c.wing===s.wing;
+      const mark=(c.basis==='last'?'*':'')+(c.cost<=0?'†':'');
+      return '<td class="'+(on?'on ':'')+(c.cost<=0?'neg':'')+'" data-c="'+r.center+'" data-w="'+c.wing+'" style="'+shade(c.cost,clo,chi)+'">'
+        +(Math.abs(c.cost)>=100?c.cost.toFixed(0):c.cost.toFixed(1))+mark+'<span class="cp">'+(c.cp||'')+'</span></td>';
     }).join('')+'</tr>';
   }).join('');
-  $('grid').innerHTML=th+body;
-  $('gn').textContent='全部 '+(d.grid||[]).length+' 个中心';
-  $('grid').onclick=e=>{
-    const td=e.target.closest('td'); if(!td||!td.dataset.c) return;
-    SEL={center:td.dataset.c, wing:td.dataset.w};
-    load();
-  };
+  $('grid').innerHTML=th+(body||'<tr><td class="empty">— 没有可用报价</td></tr>');
+  $('gn').textContent='　共 '+rows.length+' 个中心';
   drawPnl(d);
   $('pnlst').innerHTML =
-    `<div><div class="s">到期最大盈利</div><div class="v up">${usd(p.max_profit)}</div></div>
-     <div><div class="s">到期最大亏损</div><div class="v dn">${usd(p.max_loss)}</div></div>
-     <div><div class="s">到期盈亏平衡点</div><div class="v" style="font-size:16px">${p.be?px(p.be[0])+' / '+px(p.be[1]):'—'}</div></div>
-     <div><div class="s">合成买入成本</div><div class="v">${usd(p.debit)}</div></div>
-     <div><div class="s">参考价对应到期损益</div><div class="v ${p.pnl_at_spot>=0?'up':'dn'}">${usd(p.pnl_at_spot)}</div></div>
-     <div><div class="s">参考价距最近盈利边界</div><div class="v">${p.inside?'区内':((p.edge??'—')+' 点')}</div></div>`;
-  $('legs').innerHTML=(p.legs||[]).map(l=>`<div><b>${l.side} ${l.n}×</b> ${px(l.k, l.k>=1000?0:2)} ${l.cp==='C'?'Call':'Put'}</div>`).join('')
-    || '—';
-  const notes=[d.approx, d.source&&d.source.price, d.source&&d.source.now, d.source&&d.source.range,
-    '默认显示最近未到期合约 '+d.expiry+'。自动刷新约 10 秒。'].filter(Boolean);
-  $('notes').textContent=notes.join('  ·  ');
+    '<div><div class="s">到期最大盈利</div><div class="v up">'+usd(p.max_profit)+'</div></div>'
+   +'<div><div class="s">到期最大亏损</div><div class="v dn">'+usd(p.max_loss)+'</div></div>'
+   +'<div><div class="s">盈亏比（最大盈利 / 最大亏损）</div><div class="v">'+(ok(p.rr)?p.rr.toFixed(2):'—')+'</div></div>'
+   +'<div><div class="s">到期落在盈亏平衡点之间的概率（估算）</div><div class="v">'+(ok(p.prob_between_be)?(100*p.prob_between_be).toFixed(1)+'%':'—')+'</div></div>'
+   +'<div><div class="s">到期盈亏平衡点</div><div class="v" style="font-size:16px">'+(p.be?px(p.be[0])+' / '+px(p.be[1]):'—')+'</div></div>'
+   +'<div><div class="s">中间价成本</div><div class="v">'+(ok(p.debit)?d$(p.debit):'—')+'</div></div>'
+   +'<div><div class="s">自然价成本 / 蝶式卖价</div><div class="v" style="font-size:16px">'+(ok(p.natural)?d$(p.natural):'—')+' / '+(ok(p.fly_bid)?d$(p.fly_bid):'—')+'</div></div>'
+   +'<div><div class="s">现价对应到期损益</div><div class="v '+(p.pnl_at_spot>=0?'up':'dn')+'">'+usd(p.pnl_at_spot)+'</div></div>';
+  $('probnote').textContent=ok(p.prob_between_be)?('概率为估算：假设到期价围绕收盘预估 '+px(p.prob_mu)+' 正态分布，标准差 = '+(p.prob_note||'预期波动')+'（±'+px(p.prob_sigma)+'）。不是预测保证。'):'概率：—（缺少预期波动）';
+  const legs=p.legs||[];
+  $('legs').innerHTML='<tr><th>腿</th><th>买/卖</th><th>买价 bid</th><th>卖价 ask</th><th>中间价</th><th>最新成交</th><th>价差</th><th>标记</th></tr>'
+    +(legs.map(l=>'<tr><td>'+l.leg+'</td><td>'+l.side+' '+l.n+'× '+px(l.k, l.k>=1000?0:1)+' '+(l.cp==='C'?'Call':'Put')+'</td><td>'+px(l.bid)+'</td><td>'+px(l.ask)+'</td><td>'+px(l.mid,3)+'</td><td>'+px(l.last)+'</td><td>'+px(l.spread)+'</td><td class="flag">'+((l.flags||[]).join('、')||'')+'</td></tr>').join('')||'<tr><td>—</td></tr>')
+    +((p.flags||[]).length?'<tr><td colspan="8" class="flag">'+p.flags.join('、')+'</td></tr>':'');
+  $('notes').textContent='成本口径：中间价成本 = (低腿中间价 + 高腿中间价 − 2×中腿中间价) × 100；自然价成本 = (低腿卖价 + 高腿卖价 − 2×中腿买价) × 100；蝶式卖价 = (低腿买价 + 高腿买价 − 2×中腿卖价) × 100；整个蝶式买卖价差 = 自然价成本 − 蝶式卖价。'
+    +' 到期最大盈利 = 翼展 × 100 − 中间价成本；盈亏平衡点 = 中心 ± 中间价成本/100。自动刷新约 '+(d.in_rth?'15':'60')+' 秒。';
 }
-let loading=false;
 async function load(){
-  if(loading) return; loading=true;
+  if(loading) return; loading=true; t0=Date.now();
+  const tick=setInterval(()=>{ if(loading && $('app').style.display==='none'){ $('load').firstChild.textContent='正在加载期权链与买卖盘… '+Math.round((Date.now()-t0)/1000)+' 秒'; } },1000);
   try{
     const p=new URLSearchParams({symbol:SYM});
     if($('exp').value) p.set('expiry',$('exp').value);
-    if($('typ').value) p.set('typ',$('typ').value);
+    p.set('typ',$('typ').value||'C');
     if(SEL){ p.set('center',SEL.center); p.set('wing',SEL.wing); }
-    const d=await (await fetch('/strategy/fly/data?'+p,{cache:'no-store'})).json();
+    const resp=await fetch('/strategy/fly/data?'+p,{cache:'no-store'});
+    const d=await resp.json();
     DATA=d; render(d);
-  }catch(e){ $('load').textContent='加载失败：'+e; }
-  finally{ loading=false; }
+  }catch(e){ if(!DATA){ $('load').style.display='block'; $('load').textContent='加载失败：'+e; } }
+  finally{ loading=false; clearInterval(tick); }
 }
-$('rf').onclick=()=>{SEL=null; load();};
-$('latest').onclick=()=>{SEL=null; load();};
-$('exp').onchange=()=>{SEL=null; $('load').style.display='block'; $('app').style.display='none'; load();};
-$('typ').onchange=()=>{ load(); };
-window.addEventListener('resize',()=>{ if(DATA) drawPnl(DATA); });
+$('grid').onclick=e=>{
+  const td=e.target.closest('td'); if(!td||!td.dataset.c) return;
+  SEL={center:td.dataset.c, wing:td.dataset.w};
+  load();
+};
+$('rf').onclick=()=>{ load(); };
+$('latest').onclick=()=>{ SEL=null; $('exp').value=''; load(); };
+$('exp').onchange=()=>{SEL=null; load();};
+$('typ').onchange=()=>{ SEL=null; load(); };
+let rz=null;
+function redraw(){ if(!DATA) return; clearTimeout(rz); rz=setTimeout(()=>drawPnl(DATA),80); }
+window.addEventListener('resize',redraw);
+window.addEventListener('orientationchange',()=>setTimeout(redraw,250));
+if(window.ResizeObserver){ try{ new ResizeObserver(redraw).observe($('pnl')); }catch(e){} }
+window.addEventListener('load',redraw);
 load();
-setInterval(load, 10000);
+setInterval(load, 15000);
 </script>
 </body>
 </html>

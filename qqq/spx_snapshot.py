@@ -123,6 +123,10 @@ def validate(doc):
             clean[k] = doc[k]
         elif k in est:
             clean[k] = est[k]
+    # SPXW bid/ask chain for the butterfly radar (/strategy/fly). Optional.
+    fc = doc.get('fly_chain')
+    if isinstance(fc, dict) and isinstance(fc.get('quotes'), list):
+        clean['fly_chain'] = fc
     return clean, None
 
 

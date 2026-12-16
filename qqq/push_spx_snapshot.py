@@ -129,7 +129,44 @@ def build_snapshot():
     }
     if payload_err:
         doc['payload_error'] = payload_err
+    try:
+        fc = build_fly_chain(est.get('spot'))
+        if fc:
+            doc['fly_chain'] = fc
+    except Exception as e:
+        _log('fly_chain skipped: ' + type(e).__name__ + ': ' + str(e)[:160])
     return doc
+
+
+def build_fly_chain(spot):
+    """Compact SPXW bid/ask chain for the butterfly radar. Read-only quotes.
+
+    Rows: [expiry, strike, cp, bid, ask, last, iv]. Only SPXW contracts.
+    """
+    import futu_spx as F
+    if not spot:
+        return None
+    data = F.load_spx_chain(spot=float(spot))
+    if not data or data.get('error') or not data.get('quotes'):
+        return None
+    rows = []
+    for q in data['quotes']:
+        if q.get('product') != 'SPXW' or q.get('strike') is None or not q.get('expiry'):
+            continue
+        iv = q.get('iv')
+        rows.append([
+            q['expiry'], q['strike'], q['cp'], q.get('bid'), q.get('ask'), q.get('last'),
+            None if iv is None else round(float(iv), 4),
+        ])
+    if not rows:
+        return None
+    return {
+        'source': 'futu-spxw',
+        'spot': float(spot),
+        'fetched_bj': data.get('fetched_at_bj') or datetime.now(BJ).strftime('%Y-%m-%d %H:%M:%S'),
+        'expiries': sorted({r[0] for r in rows}),
+        'quotes': rows,
+    }
 
 
 def post_snapshot(doc, url=None, token=None, timeout=45):

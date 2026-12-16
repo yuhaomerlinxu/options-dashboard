@@ -311,8 +311,8 @@ class Mixin:
             wg=(qs.get('wing') or [None])[0]
             typ=(qs.get('typ') or ['auto'])[0]
             try:
-                import strategyapi
-                r=strategyapi.fly_payload(sy, ex, ce, wg, typ)
+                import flyapi
+                r=flyapi.fly_payload(sy, ex, ce, wg, typ)
             except Exception as e:
                 r={'error':str(e)}
             self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8');return
