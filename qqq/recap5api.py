@@ -415,3 +415,31 @@ def _build(name, sess_d, in_progress, close_t, close_dt, now, replay):
         'build_ms': int((time.time() - t0) * 1000),
         'source': sess.source,
     }
+
+
+_bg_started = False
+
+
+def _bg_loop():
+    while True:
+        for sym in ('QQQ', 'SPY', 'SPX'):
+            try:
+                payload(sym)
+            except Exception as e:
+                print('live5 refresh failed:', sym, repr(e)[:200], flush=True)
+            time.sleep(1)
+        now = datetime.now(ET)
+        live = (R.is_trading_day(now.date()) and dtime(9, 25) <= now.time() <= R.session_close_time(now.date()))
+        time.sleep(12 if live else 240)
+
+
+def start_background():
+    global _bg_started
+    with _lk:
+        if _bg_started:
+            return
+        _bg_started = True
+    threading.Thread(target=_bg_loop, daemon=True, name='live5-refresh').start()
+
+
+start_background()
