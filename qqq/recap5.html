@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SPY/SPX 5分复盘</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#F6F1E8;color:#1C1916;font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-text-size-adjust:100%}
+a{color:#1F3A5F;text-decoration:none}
+.wrap{max-width:1100px;margin:0 auto;padding:10px 10px 70px}
+nav.top{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;padding:4px 0 8px;border-bottom:1px solid #E8E0D4}
+nav.top a.here{font-weight:700;color:#1C1916}
+.hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+h1{font-size:20px;margin:0;font-weight:800}
+.tabs{display:flex;border:1px solid #D9D0C3;border-radius:8px;overflow:hidden;margin-left:auto}
+.tabs button{background:#FFFdf8;color:#5C564C;border:0;padding:0 18px;min-height:38px;font-size:15px;font-weight:600}
+.tabs button.on{background:#1F3A5F;color:#fff}
+.sub{color:#5C564C;font-size:13px;margin:4px 0 6px}
+.asof{color:#5C564C;font-size:12px;margin:0 0 8px}
+.pills{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.pill{background:#EFE8DC;border:1px solid #D9D0C3;border-radius:8px;padding:5px 9px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#5C564C}
+.pill b{font-size:14px;color:#1C1916}
+.chartbox{background:#F6F1E8;border:1px solid #E8E0D4;border-radius:10px;padding:4px}
+canvas{display:block;width:100%}
+#cp{height:420px}
+#cr{height:120px}
+#cm{height:140px}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.card{position:relative;background:#FFFdf8;border:1px solid #D9D0C3;border-radius:12px;padding:10px 12px}
+.card.star{background:#FFF8E6;border-color:#C9A227}
+.card .t{display:flex;align-items:center;gap:8px;padding-right:70px}
+.num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#1F3A5F;color:#fff;font-size:12px;font-weight:700;flex:none}
+.card .nm{font-weight:700;font-size:14px}
+.card .r{position:absolute;right:12px;top:9px;font-size:18px;font-weight:800}
+.card .meta{color:#5C564C;font-size:12px;margin-top:4px}
+.card .tm{color:#1F3A5F;font-size:12.5px;margin-top:3px}
+.card .tm.open{color:#8A4B08;font-weight:700}
+.card .rs{font-size:12px;margin-top:4px;color:#1C1916}
+.legend{font-size:11.5px;color:#5C564C;margin-top:8px}
+footer{margin-top:14px;text-align:center;color:#5C564C;font-size:12px}
+.err{color:#C44536;padding:10px 0}
+@media (max-width:700px){
+  h1{font-size:17px}
+  .pills{grid-template-columns:repeat(2,1fr)}
+  .cards{grid-template-columns:1fr}
+  #cp{height:340px}
+  #cr{height:100px}
+  #cm{height:120px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="top">
+<a href="/">期权看板</a><a href="/qqq">QQQ实时</a><a href="/qqq/chart?s=QQQ">关键点位</a><a href="/qqq/radar">期权雷达</a><a href="/echo?s=QQQ">QQQ/SPX 5分</a><a href="/mbot?s=SPX">mBOT 5分</a><a href="/strategy?symbol=QQQ">策略雷达</a><a href="/strategy/fly?symbol=SPX">蝶式雷达</a><a href="/funds">对冲基金</a><a href="/spx/recap5" class="here">SPY/SPX 5分复盘</a>
+</nav>
+<div class="hd">
+  <h1 id="title">SPY/SPX 5分钟 · 价格行为复盘</h1>
+  <div class="tabs"><button id="tSPY" type="button">SPY</button><button id="tSPX" type="button">SPX</button></div>
+</div>
+<div class="sub" id="sub"></div>
+<div class="asof" id="asof"></div>
+<div class="pills" id="pills"></div>
+<div class="err" id="err" style="display:none"></div>
+<div class="chartbox">
+  <canvas id="cp"></canvas>
+  <canvas id="cr"></canvas>
+  <canvas id="cm"></canvas>
+</div>
+<div class="legend">▲ 做多入场　▼ 做空入场　× 出场　①②③ 形态编号（与下方卡片对应，沿用复盘图编号；止损或未盈利的信号不显示）　★ 当日 R 最高的一笔　时间均为该 5 分钟 K 线的开始时间（美东），收盘出场记为收盘时刻　RSI(14) / MACD(12,26,9) 按 5 分钟收盘价计算，已用前几个交易日的 K 线预热</div>
+<div class="cards" id="cards"></div>
+<footer>事后复盘，仅供学习交流，不构成投资建议</footer>
+</div>
+<script>
+(function(){
+'use strict';
+var BG='#F6F1E8',INK='#1C1916',MUTED='#5C564C',RULE='#D9D0C3',GRID='#E8E0D4',UP='#C44536',DN='#2C7A5A',
+    EMA_C='#C9A227',PRIOR_C='#5A6E8C',BOX_F='#E8D48A',BOX_E='#C9A24A',NAVY='#1F3A5F',BRN='#8A4B08';
+var FONT='-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+var qs=new URLSearchParams(location.search);
+var sym=(qs.get('s')||'SPY').toUpperCase(); if(sym!=='SPX') sym='SPY';
+var day=qs.get('d')||'';
+var data=null, timer=null, seq=0;
+function $(id){return document.getElementById(id);}
+function circ(k){return (k>=1&&k<=20)?String.fromCharCode(0x2460+k-1):'('+k+')';}
+function px(x){return (x==null||!isFinite(x))?'—':Number(x).toFixed(2);}
+function fmtR(r,trig){ if(!trig||r==null) return '未触发'; return (r<0?'':'+')+Number(r).toFixed(1)+'R'; }
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+function setTabs(){ $('tSPY').className=sym==='SPY'?'on':''; $('tSPX').className=sym==='SPX'?'on':''; }
+function load(){
+  var my=++seq;
+  var url='/spx/recap5data?s='+sym+(day?'&d='+encodeURIComponent(day):'');
+  fetch(url,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+    if(my!==seq) return;
+    if(!d||!d.ok){ showErr((d&&d.error)||'数据读取失败'); schedule(d); return; }
+    data=d; $('err').style.display='none';
+    renderHead(); renderAll(); renderCards(); schedule(d);
+  }).catch(function(e){ if(my!==seq) return; showErr('加载失败：'+e); schedule(null); });
+}
+function showErr(m){ var e=$('err'); e.style.display='block'; e.textContent=m; }
+function schedule(d){
+  if(timer) clearTimeout(timer);
+  var live=d&&d.ok&&d.in_progress;
+  timer=setTimeout(load, live?60000:300000);
+}
+function renderHead(){
+  var d=data, s=d.session.split('-');
+  $('title').textContent=(+s[1])+'/'+(+s[2])+' '+d.symbol+' 5分钟 · 价格行为复盘';
+  document.title=d.symbol+' 5分复盘';
+  $('sub').textContent=d.subtitle||'';
+  var a;
+  if(d.in_progress) a='盘中实时 · '+d.session+' · 截至 '+d.asof_et+' ET（北京 '+d.asof_bj+'）· 每分钟更新'+(d.forming?' · 最后一根 K 线未走完，不参与形态判断':'');
+  else a='最近完成的交易日 '+d.session+' · 截至收盘 '+d.asof_et+' ET（北京 '+d.asof_bj+'）';
+  a+=' · 数据更新 '+d.server_time_bj+' 北京';
+  $('asof').textContent=a;
+  var chg=d.chg_pct, col=chg<0?DN:UP;
+  $('pills').innerHTML=
+    '<div class="pill"><span>'+(d.in_progress?'最新':'收')+'</span><b>'+px(d.last)+'</b></div>'+
+    '<div class="pill"><span>涨跌</span><b style="color:'+col+'">'+(chg>0?'+':'')+Number(chg).toFixed(2)+'%</b></div>'+
+    '<div class="pill"><span>高 / 低</span><b>'+px(d.high)+' / '+px(d.low)+'</b></div>'+
+    '<div class="pill"><span>昨收</span><b>'+px(d.prior_close)+'</b></div>';
+}
+
+function setupCanvas(c){
+  var w=c.clientWidth, h=c.clientHeight;
+  if(!w){ var p=c.parentNode; w=p?p.clientWidth-10:0; }
+  if(!h){ h=parseInt(getComputedStyle(c).height,10)||0; }
+  if(!w||!h) return null;
+  var dpr=Math.min(window.devicePixelRatio||1,3);
+  c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
+  var g=c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  g.fillStyle=BG; g.fillRect(0,0,w,h);
+  return {g:g,w:w,h:h};
+}
+function niceStep(range,n){
+  var raw=range/n, mag=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/mag;
+  var s=f<1.5?1:f<3?2:f<7?5:10; return s*mag;
+}
+function layout(w){
+  var narrow=w<520;
+  return {L:narrow?6:8, R:narrow?46:56, narrow:narrow};
+}
+function xmap(lay,w,nSlots){
+  var pw=w-lay.L-lay.R;
+  return function(n){ return lay.L+(n-0.5)/nSlots*pw; };
+}
+function slots(d){ return Math.max(d.early_close?42:78, d.bars.length); }
+function timeTicks(d){
+  var out=[], bars=d.bars;
+  for(var i=0;i<bars.length;i++){ var m=+bars[i].hm.slice(3,5); if(m%30===0) out.push({n:bars[i].n,hm:bars[i].hm}); }
+  return out;
+}
+function drawXAxis(g,d,X,y,w,lay){
+  g.fillStyle=MUTED; g.font='10px '+FONT; g.textAlign='center'; g.textBaseline='top';
+  var ticks=timeTicks(d), lastX=-1e9;
+  ticks.forEach(function(t){ var x=X(t.n); if(x-lastX<34) return; g.fillText(t.hm,x,y+3); lastX=x; });
+  g.textAlign='left'; g.fillText('K线编号 (09:30 = 1) · 美东时间', lay.L, y+16);
+}
+function drawVGrid(g,d,X,y0,y1){
+  g.strokeStyle=GRID; g.lineWidth=1;
+  timeTicks(d).forEach(function(t){ var x=Math.round(X(t.n))+0.5; g.beginPath(); g.moveTo(x,y0); g.lineTo(x,y1); g.stroke(); });
+}
+
+// User preference (12/16): hide losing / stopped-out signals completely.
+// Shown: closed trades with positive R, and trades still open intraday (持仓中).
+// Numbering keeps the recap's original ①②③ so it matches the daily recap image.
+function shown(s){
+  if(s.status==='open') return true;
+  return s.status==='closed' && s.triggered && s.r!=null && s.r>0;
+}
+function visibleSetups(d){ return (d.setups||[]).filter(shown); }
+function events(d){
+  var ev={};
+  visibleSetups(d).forEach(function(s){
+    if(!s.triggered||s.fill_n==null) return;
+    var ek='in|'+s.fill_n+'|'+s.direction;
+    if(!ev[ek]) ev[ek]={kind:'in',n:s.fill_n,px:s.entry_px,dir:s.direction,nums:[]};
+    ev[ek].nums.push(s.num);
+    if(s.status==='closed'){
+      var xk='out|'+s.exit_n+'|'+s.exit_reason+'|'+(s.exit_at_close?'c':'');
+      if(!ev[xk]) ev[xk]={kind:'out',n:s.exit_at_close?(s.exit_n+0.45):s.exit_n,px:s.exit_px,nums:[],reason:s.exit_reason,et:s.exit_et};
+      ev[xk].nums.push(s.num);
+    }
+  });
+  var arr=Object.keys(ev).map(function(k){return ev[k];});
+  arr.forEach(function(e){
+    var nums=e.nums.map(circ).join('');
+    if(e.kind==='in'){ var s=d.setups[e.nums[0]-1]; e.txt=nums+'入 '+s.entry_et+' ET'; }
+    else e.txt=nums+'出 '+e.et+' ET '+e.reason;
+  });
+  arr.sort(function(a,b){return a.n-b.n||(a.kind==='in'?-1:1);});
+  return arr;
+}
+
+function drawPrice(){
+  var c=$('cp'), S=setupCanvas(c); if(!S||!data) return;
+  var g=S.g,w=S.w,h=S.h,d=data,bars=d.bars; if(!bars.length) return;
+  var lay=layout(w), top=22, bot=34, X=xmap(lay,w,slots(d));
+  var lo=Math.min(d.low,d.prior_close), hi=Math.max(d.high,d.prior_close);
+  bars.forEach(function(b){ if(b.ema!=null){lo=Math.min(lo,b.ema);hi=Math.max(hi,b.ema);} });
+  var pad=(hi-lo)*0.10||1; var y0=lo-pad*0.75, y1=hi+pad*1.25;
+  function Y(p){ return top+(y1-p)/(y1-y0)*(h-top-bot); }
+  var placed=[];
+  function rects_overlap(a,b,p){p=p||2; return !(a.x1+p<b.x0||b.x1+p<a.x0||a.y1+p<b.y0||b.y1+p<a.y0);}
+  // horizontal grid
+  var st=niceStep(y1-y0,5); g.font='10px '+FONT;
+  for(var v=Math.ceil(y0/st)*st; v<=y1; v+=st){
+    var yy=Math.round(Y(v))+0.5; g.strokeStyle=GRID; g.beginPath(); g.moveTo(lay.L,yy); g.lineTo(w-lay.R,yy); g.stroke();
+    g.fillStyle=MUTED; g.textAlign='left'; g.textBaseline='middle'; g.fillText(v.toFixed(st<1?1:0), w-lay.R+4, yy);
+  }
+  drawVGrid(g,d,X,top,h-bot);
+  // box
+  var bx=d.box;
+  if(bx){
+    var xa=X(bx.start_n-0.45), xb=X(bx.end_n+0.45);
+    g.globalAlpha=0.33; g.fillStyle=BOX_F; g.fillRect(xa,Y(bx.high),xb-xa,Y(bx.low)-Y(bx.high)); g.globalAlpha=1;
+    g.strokeStyle=BOX_E; g.lineWidth=0.8; g.strokeRect(xa,Y(bx.high),xb-xa,Y(bx.low)-Y(bx.high));
+    g.fillStyle='#7A6230'; g.font='11px '+FONT; g.textAlign='left'; g.textBaseline='top';
+    var bt='磨了 '+bx.minutes+' 分钟'; g.fillText(bt,xa+4,Y(bx.high)+3);
+    placed.push({x0:xa+4,y0:Y(bx.high)+3,x1:xa+4+g.measureText(bt).width,y1:Y(bx.high)+16});
+  }
+  // prior close
+  g.strokeStyle=PRIOR_C; g.lineWidth=1; g.setLineDash([5,4]);
+  var yp=Math.round(Y(d.prior_close))+0.5; g.beginPath(); g.moveTo(lay.L,yp); g.lineTo(w-lay.R,yp); g.stroke(); g.setLineDash([]);
+  g.fillStyle=PRIOR_C; g.font='10px '+FONT; g.textAlign='right'; g.textBaseline='bottom';
+  var pl=d.prior_label||('昨收 '+px(d.prior_close)); g.fillText(pl,w-lay.R-2,yp-2);
+  placed.push({x0:w-lay.R-2-g.measureText(pl).width,y0:yp-14,x1:w-lay.R-2,y1:yp-2});
+  // candles
+  var bw=Math.max(1.5,(X(2)-X(1))*0.62);
+  bars.forEach(function(b){
+    var col=b.c>=b.o?UP:DN, x=X(b.n);
+    g.globalAlpha=b.forming?0.45:1;
+    g.strokeStyle=col; g.lineWidth=1; g.beginPath(); g.moveTo(Math.round(x)+0.5,Y(b.h)); g.lineTo(Math.round(x)+0.5,Y(b.l)); g.stroke();
+    var t=Y(Math.max(b.o,b.c)), bh=Math.max(1,Y(Math.min(b.o,b.c))-t);
+    g.fillStyle=col; g.fillRect(x-bw/2,t,bw,bh);
+    g.globalAlpha=1;
+  });
+  // EMA20
+  g.strokeStyle=EMA_C; g.lineWidth=1.6; g.beginPath();
+  bars.forEach(function(b,i){ var x=X(b.n),y=Y(b.ema); if(i===0) g.moveTo(x,y); else g.lineTo(x,y); }); g.stroke();
+  g.fillStyle=EMA_C; g.font='bold 11px '+FONT; g.textAlign='left'; g.textBaseline='top'; g.fillText('EMA20',lay.L+2,4);
+  // candle obstacles
+  var obs=bars.map(function(b){return {x0:X(b.n)-bw/2,x1:X(b.n)+bw/2,y0:Y(b.h),y1:Y(b.l)};});
+  function hits(r){ var n=0; obs.forEach(function(o){ if(rects_overlap(r,o,0)) n++; }); placed.forEach(function(o){ if(rects_overlap(r,o,1)) n+=3; }); return n; }
+  function label(txt,x,y,col,font,prefer){
+    g.font=font; var tw=g.measureText(txt).width, th=12;
+    var best=null;
+    var dys=prefer==='above'?[-1,1]:[1,-1];
+    for(var lvl=0; lvl<9 && (!best||best.s>0); lvl++){
+      for(var k=0;k<dys.length;k++){
+        var dir=dys[k]; var cy=dir<0? y-8-lvl*(th+2)-th : y+8+lvl*(th+2);
+        var hxs=[0,-tw/2,-tw];
+        for(var q=0;q<hxs.length;q++){
+          var x0=x+hxs[q]; x0=Math.max(lay.L,Math.min(x0,w-lay.R-tw));
+          var r={x0:x0,y0:cy,x1:x0+tw,y1:cy+th};
+          if(r.y0<top-18||r.y1>h-bot) continue;
+          var s=hits(r)+lvl*0.5;
+          if(!best||s<best.s) best={s:s,r:r};
+          if(best.s===0) break;
+        }
+        if(best&&best.s===0) break;
+      }
+    }
+    if(!best) return;
+    var r=best.r; placed.push(r);
+    g.fillStyle='rgba(246,241,232,0.85)'; g.fillRect(r.x0-1,r.y0,r.x1-r.x0+2,th);
+    g.fillStyle=col; g.textAlign='left'; g.textBaseline='top'; g.fillText(txt,r.x0,r.y0+1);
+  }
+  // gap tag
+  g.font='10px '+FONT; g.fillStyle=MUTED; g.textAlign='left'; g.textBaseline='bottom';
+  var gt=(d.gap_txt||'').replace('跳空','').trim(); g.fillText(gt,lay.L+1,Y(bars[0].o)-3);
+  placed.push({x0:lay.L,y0:Y(bars[0].o)-15,x1:lay.L+g.measureText(gt).width+2,y1:Y(bars[0].o)-2});
+  // numbered setups
+  visibleSetups(d).forEach(function(s){
+    var b=bars[s.signal_n-1]; if(!b) return;
+    var x=X(s.signal_n), long=s.direction==='long';
+    var anchor=long?Y(b.l):Y(b.h), cy=long?anchor+16:anchor-16;
+    cy=Math.max(top+9,Math.min(cy,h-bot-9));
+    g.strokeStyle=NAVY; g.lineWidth=0.7; g.beginPath(); g.moveTo(x,anchor); g.lineTo(x,cy); g.stroke();
+    g.fillStyle=NAVY; g.beginPath(); g.arc(x,cy,8.5,0,Math.PI*2); g.fill();
+    g.strokeStyle='#fff'; g.lineWidth=0.8; g.stroke();
+    g.fillStyle='#fff'; g.font='bold 10px '+FONT; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(s.num),x,cy+0.5);
+    placed.push({x0:x-9,y0:cy-9,x1:x+9,y1:cy+9});
+  });
+  // entry / exit markers + time tags
+  events(d).forEach(function(e){
+    var x=X(e.n), y=Y(e.px);
+    if(e.kind==='in'){
+      g.fillStyle=NAVY; g.beginPath();
+      if(e.dir==='long'){ g.moveTo(x,y-6); g.lineTo(x-5.5,y+4); g.lineTo(x+5.5,y+4); }
+      else { g.moveTo(x,y+6); g.lineTo(x-5.5,y-4); g.lineTo(x+5.5,y-4); }
+      g.closePath(); g.fill();
+      label(e.txt,x,y,NAVY,'10px '+FONT,e.dir==='long'?'below':'above');
+    }else{
+      g.strokeStyle=BRN; g.lineWidth=1.6; g.beginPath(); g.moveTo(x-4.5,y-4.5); g.lineTo(x+4.5,y+4.5); g.moveTo(x+4.5,y-4.5); g.lineTo(x-4.5,y+4.5); g.stroke();
+      label(e.txt,x,y,BRN,'10px '+FONT,'above');
+    }
+  });
+  // breakout
+  if(bx&&bx.breakout_n&&bars[bx.breakout_n-1]){
+    var bb=bars[bx.breakout_n-1];
+    label('突破', X(bx.breakout_n), bx.breakout_dir==='down'?Y(bb.l):Y(bb.h), INK, '10px '+FONT, bx.breakout_dir==='down'?'below':'above');
+  }
+  drawXAxis(g,d,X,h-bot,w,lay);
+}
+
+function drawRSI(){
+  var c=$('cr'), S=setupCanvas(c); if(!S||!data) return;
+  var g=S.g,w=S.w,h=S.h,d=data,bars=d.bars; if(!bars.length) return;
+  var lay=layout(w), top=16, bot=4, X=xmap(lay,w,slots(d));
+  function Y(v){ return top+(100-v)/100*(h-top-bot); }
+  drawVGrid(g,d,X,top,h-bot);
+  [30,50,70].forEach(function(v){
+    var y=Math.round(Y(v))+0.5; g.strokeStyle=v===50?GRID:'#B9AE9C'; g.setLineDash(v===50?[]:[4,3]);
+    g.beginPath(); g.moveTo(lay.L,y); g.lineTo(w-lay.R,y); g.stroke(); g.setLineDash([]);
+    g.fillStyle=MUTED; g.font='10px '+FONT; g.textAlign='left'; g.textBaseline='middle'; g.fillText(String(v),w-lay.R+4,y);
+  });
+  g.strokeStyle='#6B4FA0'; g.lineWidth=1.4; g.beginPath(); var started=false;
+  bars.forEach(function(b){ if(b.rsi==null) return; var x=X(b.n),y=Y(b.rsi); if(!started){g.moveTo(x,y);started=true;} else g.lineTo(x,y); });
+  g.stroke();
+  var last=bars[bars.length-1];
+  g.fillStyle='#6B4FA0'; g.font='bold 11px '+FONT; g.textAlign='left'; g.textBaseline='top';
+  g.fillText('RSI(14)'+(last.rsi!=null?'  '+last.rsi.toFixed(1):''),lay.L+2,2);
+  g.strokeStyle=RULE; g.beginPath(); g.moveTo(0,0.5); g.lineTo(w,0.5); g.stroke();
+}
+
+function drawMACD(){
+  var c=$('cm'), S=setupCanvas(c); if(!S||!data) return;
+  var g=S.g,w=S.w,h=S.h,d=data,bars=d.bars; if(!bars.length) return;
+  var lay=layout(w), top=16, bot=32, X=xmap(lay,w,slots(d));
+  var m=0; bars.forEach(function(b){ m=Math.max(m,Math.abs(b.dif),Math.abs(b.dea),Math.abs(b.hist)); }); m=m*1.1||1;
+  function Y(v){ return top+(m-v)/(2*m)*(h-top-bot); }
+  drawVGrid(g,d,X,top,h-bot);
+  var st=niceStep(2*m,4);
+  for(var v=Math.ceil(-m/st)*st; v<=m; v+=st){
+    var y=Math.round(Y(v))+0.5; g.strokeStyle=Math.abs(v)<1e-12?'#B9AE9C':GRID; g.beginPath(); g.moveTo(lay.L,y); g.lineTo(w-lay.R,y); g.stroke();
+    g.fillStyle=MUTED; g.font='10px '+FONT; g.textAlign='left'; g.textBaseline='middle';
+    g.fillText(Math.abs(v)<1e-12?'0':v.toFixed(st<0.1?2:st<1?1:0),w-lay.R+4,y);
+  }
+  var bw=Math.max(1,(X(2)-X(1))*0.55), yz=Y(0);
+  bars.forEach(function(b){ var x=X(b.n), y=Y(b.hist); g.fillStyle=b.hist>=0?'rgba(196,69,54,0.55)':'rgba(44,122,90,0.55)'; g.fillRect(x-bw/2,Math.min(y,yz),bw,Math.max(1,Math.abs(y-yz))); });
+  function line(key,col){ g.strokeStyle=col; g.lineWidth=1.4; g.beginPath(); bars.forEach(function(b,i){ var x=X(b.n),y=Y(b[key]); if(i===0) g.moveTo(x,y); else g.lineTo(x,y); }); g.stroke(); }
+  line('dif','#1F3A5F'); line('dea','#D97706');
+  var last=bars[bars.length-1];
+  g.font='bold 11px '+FONT; g.textAlign='left'; g.textBaseline='top';
+  var x0=lay.L+2, parts=[['MACD(12,26,9)',INK],['DIF '+last.dif.toFixed(d.symbol==='SPX'?2:3),'#1F3A5F'],['DEA '+last.dea.toFixed(d.symbol==='SPX'?2:3),'#D97706']];
+  parts.forEach(function(p){ g.fillStyle=p[1]; g.fillText(p[0],x0,2); x0+=g.measureText(p[0]).width+10; });
+  drawXAxis(g,d,X,h-bot,w,lay);
+  g.strokeStyle=RULE; g.beginPath(); g.moveTo(0,0.5); g.lineTo(w,0.5); g.stroke();
+}
+function renderAll(){ drawPrice(); drawRSI(); drawMACD(); }
+
+function renderCards(){
+  var d=data, el=$('cards');
+  var vis=visibleSetups(d);
+  if(!vis.length){ el.innerHTML='<div class="card"><div class="rs">当日没有盈利的入场</div></div>'; return; }
+  el.innerHTML=vis.map(function(s){
+    var rtxt, rcol;
+    if(s.status==='open'){ rtxt='持仓中 '+(s.running_r==null?'':fmtR(s.running_r,true)); rcol=INK; }
+    else { rtxt=fmtR(s.r,s.triggered); rcol=!s.triggered?MUTED:(s.r<0?DN:UP); }
+    var tm;
+    if(!s.triggered) tm='<div class="tm">未触发，无入场 / 出场</div>';
+    else if(s.status==='open') tm='<div class="tm">入场 '+esc(s.entry_et)+' ET（北京 '+esc(s.entry_bj)+'）</div><div class="tm open">持仓中 · 截至目前最高 '+fmtR(s.running_r,true)+(s.current_r==null?'':'，当前 '+((s.current_r>0?'+':'')+Number(s.current_r).toFixed(2))+'R')+'</div>';
+    else tm='<div class="tm">入场 '+esc(s.entry_et)+' ET（北京 '+esc(s.entry_bj)+'） → 出场 '+esc(s.exit_et)+' ET（北京 '+esc(s.exit_bj)+'） '+esc(s.exit_reason)+'</div>';
+    var side=s.direction==='long'?'买':'卖';
+    return '<div class="card'+(s.starred?' star':'')+'">'+
+      '<div class="t"><span class="num">'+s.num+'</span><span class="nm">'+(s.starred?'★ ':'')+esc(s.title)+'</span></div>'+
+      '<div class="r" style="color:'+rcol+'">'+rtxt+'</div>'+
+      '<div class="meta">第 '+s.signal_n+' 根 '+esc(s.signal_hm)+'　'+side+' '+px(s.entry)+'　止损 '+px(s.stop)+'</div>'+
+      tm+
+      (s.reason||[]).map(function(t){return '<div class="rs">'+esc(t)+'</div>';}).join('')+
+      '</div>';
+  }).join('');
+}
+
+$('tSPY').onclick=function(){ if(sym!=='SPY'){ sym='SPY'; setTabs(); load(); } };
+$('tSPX').onclick=function(){ if(sym!=='SPX'){ sym='SPX'; setTabs(); load(); } };
+var rt=null;
+function onResize(){ if(rt) clearTimeout(rt); rt=setTimeout(renderAll,80); }
+window.addEventListener('resize',onResize);
+window.addEventListener('orientationchange',function(){ setTimeout(renderAll,250); });
+if(window.ResizeObserver){ var ro=new ResizeObserver(onResize); ro.observe($('cp')); }
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) load(); });
+setTabs(); load();
+// layout may settle after first paint (iPad Safari): redraw a few times
+[150,600,1500].forEach(function(t){ setTimeout(renderAll,t); });
+})();
+</script>
+</body>
+</html>
