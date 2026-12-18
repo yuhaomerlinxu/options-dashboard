@@ -284,19 +284,27 @@ function events(d){
   visibleSetups(d).forEach(function(s){
     if(!s.triggered||s.entry_n==null) return;
     var ek='in|'+s.entry_n+'|'+s.direction;
-    if(!ev[ek]) ev[ek]={kind:'in',n:s.entry_n,px:s.entry_px,dir:s.direction,nums:[]};
-    ev[ek].nums.push(s.vnum||s.num);
+    if(!ev[ek]) ev[ek]={kind:'in',n:s.entry_n,px:s.entry_px,dir:s.direction,nums:[],ss:[]};
+    ev[ek].nums.push(s.vnum||s.num); ev[ek].ss.push(s);
     if(s.status==='closed'){
       var xk='out|'+s.exit_n+'|'+s.exit_reason+'|'+(s.exit_at_close?'c':'');
-      if(!ev[xk]) ev[xk]={kind:'out',dir:s.direction,n:s.exit_at_close?(s.exit_n+0.45):s.exit_n,px:s.exit_px,nums:[],reason:s.exit_reason,et:s.exit_et};
-      ev[xk].nums.push(s.vnum||s.num);
+      if(!ev[xk]) ev[xk]={kind:'out',dir:s.direction,n:s.exit_at_close?(s.exit_n+0.45):s.exit_n,px:s.exit_px,nums:[],ss:[],reason:s.exit_reason,et:s.exit_et};
+      ev[xk].nums.push(s.vnum||s.num); ev[xk].ss.push(s);
     }
   });
   var arr=Object.keys(ev).map(function(k){return ev[k];});
   arr.forEach(function(e){
     var nums=e.nums.map(circ).join('');
-    if(e.kind==='in'){ var s=visibleSetups(d).filter(function(x){return (x.vnum||x.num)===e.nums[0];})[0]; e.txt=nums+(e.dir==='long'?'Call':'Put')+' 进 '+(s?s.entry_et:'')+' ET'; }
-    else e.txt=nums+(e.dir==='long'?'Call':'Put')+' 出 '+e.et+' ET '+e.reason;
+    // Label: number + setup name + Call/Put + entry time + entry price + stop;
+    // exit: number + Call/Put + exit time + reason + R multiple.
+    if(e.kind==='in'){
+      var parts=e.ss.map(function(s,k){ return circ(e.nums[k])+(s.title||''); });
+      var s0=e.ss[0]||{};
+      e.txt=parts.join('/')+(e.dir==='long'?' 买Call':' 买Put')+' 进'+(s0.entry_et||'')+' @'+px(s0.entry_px)+' 止损'+px(s0.stop);
+    } else {
+      var rs=e.ss.map(function(s,k){ return circ(e.nums[k])+(s.r==null?'':(' '+(s.r>0?'+':'')+Number(s.r).toFixed(1)+'R')); }).join(' ');
+      e.txt=rs+(e.dir==='long'?' Call':' Put')+' 出 '+e.et+' ET '+e.reason;
+    }
   });
   arr.sort(function(a,b){return a.n-b.n||(a.kind==='in'?-1:1);});
   return arr;

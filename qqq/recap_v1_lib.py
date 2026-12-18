@@ -557,6 +557,18 @@ KIND_TITLE = {
     'second_short': '区间第二次入场（空）',
     'pb_long': '突破后第一次回踩',
     'pb_short': '突破后第一次回踩（空）',
+    'gap1_long': '高开首阳',
+    'gap1_short': '低开首阴',
+    'pc_long': '跌回昨收',
+    'pc_short': '反弹昨收',
+    'fb_long': '假跌破收回',
+    'fb_short': '假突破回落',
+    'fp_long': '第一次回调',
+    'fp_short': '第一次反弹',
+    'rb_long': '区间突破',
+    'rb_short': '区间向下突破',
+    'er_long': '回踩均线再起',
+    'er_short': '反抽均线再跌',
 }
 
 
@@ -1226,6 +1238,331 @@ def star_best(setups: list[Setup]) -> list[Setup]:
     return setups
 
 
+# ---------------------------------------------------------------------------
+# Price-action setups added 2026-12-18 from the 12/16 & 12/17 SPY 5-minute
+# price-action recaps (long/short symmetric). Entry = signal bar extreme +/- 0.01,
+# stop = signal bar opposite extreme -/+ 0.01, fills/R exactly as the v1 rules.
+# ---------------------------------------------------------------------------
+
+PA_TICK = 0.01
+PA_GAP_MIN = 0.003          # 高开首阳 / 低开首阴: gap >= 0.3%
+PA_PC_GAP_MIN = 0.002       # 跌回昨收 / 反弹昨收: gap >= 0.2%
+PA_KINDS = (
+    'gap1_long', 'gap1_short', 'pc_long', 'pc_short', 'fb_long', 'fb_short',
+    'fp_long', 'fp_short', 'rb_long', 'rb_short', 'er_long', 'er_short',
+)
+
+
+def _pa_px(x: float) -> float:
+    return round(x + 1e-9, 2)
+
+
+def _pa_atr(bars, i, n=14) -> float:
+    seg = bars[max(0, i - n):i]
+    if not seg:
+        return 0.0
+    return sum(y.h - y.l for y in seg) / len(seg)
+
+
+def _pa_long(kind, b, bars, reason):
+    return make_setup(kind, 'long', b.n, None, _pa_px(b.h + PA_TICK), _pa_px(b.l - PA_TICK), bars, reason)
+
+
+def _pa_short(kind, b, bars, reason):
+    return make_setup(kind, 'short', b.n, None, _pa_px(b.l - PA_TICK), _pa_px(b.h + PA_TICK), bars, reason)
+
+
+def detect_pa_gap_first(bars, prior) -> list[Setup]:
+    """高开第一根收阳: gap up, bar 1 opens near its low and closes strong bullish;
+    buy above bar 1 high, stop below bar 1 low. Mirror 低开第一根收阴."""
+    if not bars or not prior:
+        return []
+    x = bars[0]
+    g = x.o / prior - 1.0
+    rg = x.h - x.l
+    if rg <= 0:
+        return []
+    out = []
+    if g >= PA_GAP_MIN and x.bull and (x.o - x.l) <= 0.30 * rg and (x.c - x.l) >= 0.65 * rg:
+        out.append(_pa_long('gap1_long', x, bars, [
+            '高开 %.1f%%，第 1 根开在最低附近并强势收阳。' % (g * 100),
+            '突破第 1 根高点做多，止损放在第 1 根低下方。',
+        ]))
+    if g <= -PA_GAP_MIN and x.bear and (x.h - x.o) <= 0.30 * rg and (x.h - x.c) >= 0.65 * rg:
+        out.append(_pa_short('gap1_short', x, bars, [
+            '低开 %.1f%%，第 1 根开在最高附近并弱势收阴。' % (abs(g) * 100),
+            '跌破第 1 根低点做空，止损放在第 1 根高上方。',
+        ]))
+    return out
+
+
+def detect_pa_prior_close(bars, prior) -> list[Setup]:
+    """高开后跌回昨收企稳: gap up, price falls back to the prior close within the
+    first 30 minutes, a bullish bar probes the prior close and closes back above it.
+    Mirror 低开反弹昨收受阻."""
+    if len(bars) < 2 or not prior:
+        return []
+    g = bars[0].o / prior - 1.0
+    out = []
+    if g >= PA_PC_GAP_MIN:
+        for i in range(1, min(6, len(bars))):
+            x = bars[i]
+            lo = min(y.l for y in bars[:i + 1])
+            if lo <= prior * 1.0010 and x.bull and x.c > prior and x.l <= prior * 1.0012 and x.upper_half():
+                out.append(_pa_long('pc_long', x, bars, [
+                    '高开后前 30 分钟跌回昨收 %.2f 附近，第 %d 根下探 %.2f 后收阳。' % (prior, x.n, x.l),
+                    '突破该根高点做多，止损放在该根低下方。',
+                ]))
+                break
+            if x.c < prior * (1 - 0.0015):
+                break
+    if g <= -PA_PC_GAP_MIN:
+        for i in range(1, min(6, len(bars))):
+            x = bars[i]
+            hi = max(y.h for y in bars[:i + 1])
+            if hi >= prior * 0.9990 and x.bear and x.c < prior and x.h >= prior * 0.9988 and x.lower_half():
+                out.append(_pa_short('pc_short', x, bars, [
+                    '低开后前 30 分钟反弹到昨收 %.2f 附近，第 %d 根上探 %.2f 后收阴。' % (prior, x.n, x.h),
+                    '跌破该根低点做空，止损放在该根高上方。',
+                ]))
+                break
+            if x.c > prior * (1 + 0.0015):
+                break
+    return out
+
+
+def detect_pa_failed_break(bars) -> list[Setup]:
+    """跌破低点失败 / 假跌破收回: after >= 3 bearish bars, a bar makes a new session
+    low but closes bullish in its upper part (MTR B). Mirror for new session highs."""
+    out = []
+    nb = 3
+    for i in range(6, len(bars)):
+        x = bars[i]
+        rg = x.h - x.l
+        if rg <= 0:
+            continue
+        prev = bars[i - nb:i]
+        pl = min(y.l for y in bars[:i])
+        ph = max(y.h for y in bars[:i])
+        if x.l < pl and all(y.bear for y in prev) and x.bull and (x.c - x.l) / rg >= 0.6:
+            out.append(_pa_long('fb_long', x, bars, [
+                '连续阴线后第 %d 根跌破前低 %.2f，当根收回并收阳。' % (x.n, pl),
+                '突破该根高点做多，止损放在该根低下方。',
+            ]))
+        if x.h > ph and all(y.bull for y in prev) and x.bear and (x.h - x.c) / rg >= 0.6:
+            out.append(_pa_short('fb_short', x, bars, [
+                '连续阳线后第 %d 根突破前高 %.2f，当根回落并收阴。' % (x.n, ph),
+                '跌破该根低点做空，止损放在该根高上方。',
+            ]))
+    return out
+
+
+def detect_pa_first_pullback(bars) -> list[Setup]:
+    """强趋势第一次浅回调: in an uptrend (bars above a rising EMA20) the first
+    pause of >= 3 bars that stays above EMA20, then a bullish bar closing above the
+    previous bar high. Mirror 弱趋势第一次反弹. Only the first of each side."""
+    out = []
+    done_l = done_s = False
+    for i in range(4, min(len(bars), 48)):
+        x = bars[i]
+        if not done_l and x.bull and x.c > bars[i - 1].h:
+            j, cnt = i - 1, 0
+            while j > 0 and bars[j].h <= max(y.h for y in bars[max(0, j - 3):j]):
+                cnt += 1
+                j -= 1
+            if cnt >= 3:
+                seg = bars[i - cnt:i + 1]
+                if (all(y.l > y.ema for y in seg) and x.c > x.ema
+                        and bars[i - cnt].ema > bars[max(0, i - cnt - 6)].ema):
+                    plo = min(y.l for y in seg)
+                    out.append(_pa_long('fp_long', x, bars, [
+                        '强势上涨后横盘回调 %d 根，最低 %.2f 仍在 EMA20 上方，第 %d 根收阳。' % (cnt, plo, x.n),
+                        '突破该根高点做多，止损放在该根低下方。',
+                    ]))
+                    done_l = True
+        if not done_s and x.bear and x.c < bars[i - 1].l:
+            j, cnt = i - 1, 0
+            while j > 0 and bars[j].l >= min(y.l for y in bars[max(0, j - 3):j]):
+                cnt += 1
+                j -= 1
+            if cnt >= 3:
+                seg = bars[i - cnt:i + 1]
+                if (all(y.h < y.ema for y in seg) and x.c < x.ema
+                        and bars[i - cnt].ema < bars[max(0, i - cnt - 6)].ema):
+                    phi = max(y.h for y in seg)
+                    out.append(_pa_short('fp_short', x, bars, [
+                        '弱势下跌后横盘反弹 %d 根，最高 %.2f 仍在 EMA20 下方，第 %d 根收阴。' % (cnt, phi, x.n),
+                        '跌破该根低点做空，止损放在该根高上方。',
+                    ]))
+                    done_s = True
+    return out
+
+
+def detect_pa_range_breakout(bars) -> list[Setup]:
+    """午盘震荡区间突破: a tight consolidation of 12-30 bars (range <= 3.2x ATR)
+    after the first ~90 minutes, then a bullish bar breaks and closes at/above the
+    range top. Mirror downward. Stop at the breakout bar's opposite extreme."""
+    out = []
+    last = -99
+    for i in range(18, len(bars)):
+        x = bars[i]
+        best = None
+        for L in range(30, 11, -1):
+            a = i - L
+            if a < 6:
+                continue
+            win = bars[a:i]
+            hi = max(y.h for y in win)
+            lo = min(y.l for y in win)
+            A = _pa_atr(bars, i)
+            if A > 0 and hi - lo <= 3.2 * A:
+                best = (hi, lo, L)
+                break
+        if best is None or i - last <= 6:
+            continue
+        hi, lo, L = best
+        if x.bull and x.h > hi and x.c >= hi - 0.05 * (hi - lo) and bars[i - 1].c < hi:
+            out.append(_pa_long('rb_long', x, bars, [
+                '此前 %d 根在 %.2f–%.2f 横盘，第 %d 根向上突破并收在区间上沿。' % (L, lo, hi, x.n),
+                '突破该根高点做多，止损放在该根低下方。',
+            ]))
+            last = i
+        elif x.bear and x.l < lo and x.c <= lo + 0.05 * (hi - lo) and bars[i - 1].c > lo:
+            out.append(_pa_short('rb_short', x, bars, [
+                '此前 %d 根在 %.2f–%.2f 横盘，第 %d 根向下跌破并收在区间下沿。' % (L, lo, hi, x.n),
+                '跌破该根低点做空，止损放在该根高上方。',
+            ]))
+            last = i
+    return out
+
+
+def detect_pa_ema_reclaim(bars) -> list[Setup]:
+    """强趋势回踩 EMA20 后收回: on a strong uptrend day (>= 80% of closes above
+    EMA20 before the first dip under it), a bullish bar closes back above EMA20
+    after a pullback below it. The first reclaim counts only if price stayed below
+    EMA20 for >= 3 bars and the signal closes above the previous bar high; later
+    reclaims (after a bounce and a second dip) count directly. Mirror for shorts."""
+    out = []
+    n = len(bars)
+    for i in range(12, n):
+        x = bars[i]
+        p = bars[i - 1]
+        for d in ('long', 'short'):
+            if d == 'long':
+                ok = x.bull and x.c > x.ema and p.c <= p.ema
+            else:
+                ok = x.bear and x.c < x.ema and p.c >= p.ema
+            if not ok:
+                continue
+            j = i - 1
+            first = None
+            if d == 'long':
+                while j > 0 and bars[j].c <= bars[j].ema:
+                    j -= 1
+                for q in range(1, i):
+                    if bars[q].c < bars[q].ema and bars[q - 1].c >= bars[q - 1].ema:
+                        first = q
+                        break
+                pre = bars[:first] if first is not None else bars[:i]
+                frac = sum(1 for y in pre if y.c > y.ema) / max(1, len(pre))
+            else:
+                while j > 0 and bars[j].c >= bars[j].ema:
+                    j -= 1
+                for q in range(1, i):
+                    if bars[q].c > bars[q].ema and bars[q - 1].c <= bars[q - 1].ema:
+                        first = q
+                        break
+                pre = bars[:first] if first is not None else bars[:i]
+                frac = sum(1 for y in pre if y.c < y.ema) / max(1, len(pre))
+            if not (frac >= 0.8 and len(pre) >= 12):
+                continue
+            later = first is not None and first < j + 1
+            if not later:
+                spell = i - 1 - j
+                beyond = (x.c > p.h) if d == 'long' else (x.c < p.l)
+                if spell < 3 or not beyond:
+                    continue
+            if d == 'long':
+                dlo = min(y.l for y in bars[j + 1:i + 1])
+                out.append(_pa_long('er_long', x, bars, [
+                    '强趋势中回踩 EMA20 至 %.2f，第 %d 根收阳重新站上均线。' % (dlo, x.n),
+                    '突破该根高点做多，止损放在该根低下方。',
+                ]))
+            else:
+                dhi = max(y.h for y in bars[j + 1:i + 1])
+                out.append(_pa_short('er_short', x, bars, [
+                    '弱趋势中反抽 EMA20 至 %.2f，第 %d 根收阴重新跌回均线下。' % (dhi, x.n),
+                    '跌破该根低点做空，止损放在该根高上方。',
+                ]))
+    return out
+
+
+def pa_trap_reason(s: Setup, bars) -> str | None:
+    """Trap filters from the recap '不该追 / 不该做' notes.
+    1) 不追均线下方弱反弹做多: long (other than the support / failed-break setups)
+       whose signal bar closes below EMA20 after >= 3 consecutive bearish bars.
+       Mirror: short above EMA20 after >= 3 consecutive bullish bars.
+    2) 强趋势日全天第一次跌破 EMA20 不直接做空: short on the day's first close below
+       EMA20 when >= 80% of earlier closes were above EMA20. Mirror for longs."""
+    i = s.signal_n - 1
+    if i < 0 or i >= len(bars):
+        return None
+    x = bars[i]
+    if s.direction == 'long':
+        if s.kind not in ('pc_long', 'fb_long', 'gap1_long', 'er_long') and x.c < x.ema:
+            k = i - 1
+            run = 0
+            while k >= 0 and bars[k].bear:
+                run += 1
+                k -= 1
+            if run >= 3:
+                return '均线下方弱反弹：信号收在 EMA20 下方，之前连续 %d 根阴线' % run
+        if i >= 1 and x.c > x.ema and bars[i - 1].c <= bars[i - 1].ema:
+            first = None
+            for q in range(1, i + 1):
+                if bars[q].c > bars[q].ema and bars[q - 1].c <= bars[q - 1].ema:
+                    first = q
+                    break
+            if first == i and i >= 6:
+                pre = bars[:i]
+                frac = sum(1 for y in pre if y.c < y.ema) / len(pre)
+                if frac >= 0.8:
+                    return '强下跌趋势日第一次站上 EMA20，不直接做多'
+        return None
+    if s.kind not in ('pc_short', 'fb_short', 'gap1_short', 'er_short') and x.c > x.ema:
+        k = i - 1
+        run = 0
+        while k >= 0 and bars[k].bull:
+            run += 1
+            k -= 1
+        if run >= 3:
+            return '均线上方弱回落：信号收在 EMA20 上方，之前连续 %d 根阳线' % run
+    if i >= 1 and x.c < x.ema and bars[i - 1].c >= bars[i - 1].ema:
+        first = None
+        for q in range(1, i + 1):
+            if bars[q].c < bars[q].ema and bars[q - 1].c >= bars[q - 1].ema:
+                first = q
+                break
+        if first == i and i >= 6:
+            pre = bars[:i]
+            frac = sum(1 for y in pre if y.c > y.ema) / len(pre)
+            if frac >= 0.8:
+                return '强上涨趋势日第一次跌破 EMA20，不直接做空'
+    return None
+
+
+def detect_price_action(sess: SessionData) -> list[Setup]:
+    bars = sess.bars
+    out = []
+    out += detect_pa_gap_first(bars, sess.prior_close)
+    out += detect_pa_prior_close(bars, sess.prior_close)
+    out += detect_pa_failed_break(bars)
+    out += detect_pa_first_pullback(bars)
+    out += detect_pa_range_breakout(bars)
+    out += detect_pa_ema_reclaim(bars)
+    return out
+
+
 def detect_all(sess: SessionData) -> tuple[list[Setup], Box | None, str, int]:
     bars = sess.bars
     drive, ext_n = detect_drive(bars)
@@ -1238,6 +1575,20 @@ def detect_all(sess: SessionData) -> tuple[list[Setup], Box | None, str, int]:
     setups += detect_second_entry(bars, box, firsts) if box else []
     setups += detect_pullback(bars, box) if box else []
     setups = apply_cooldown(setups)
+    # price-action setups (12/16 & 12/17 recaps). When a price-action setup lands on
+    # the same signal bar and direction as an older setup, keep the price-action one
+    # (same idea, named after the recap pattern). No cooldown across price-action
+    # setups: e.g. 12/16 SPY 区间突破 bar 50 comes 11 bars after bar 39.
+    pa = []
+    seen = set()
+    for s in sorted(detect_price_action(sess), key=lambda x: (x.signal_n, x.kind)):
+        if (s.direction, s.signal_n) in seen:
+            continue
+        seen.add((s.direction, s.signal_n))
+        pa.append(s)
+    setups = [s for s in setups if (s.direction, s.signal_n) not in seen]
+    setups += pa
+    setups = [s for s in setups if pa_trap_reason(s, bars) is None]
     setups = sorted(setups, key=lambda s: s.signal_n)
     setups = star_best(setups)
     return setups, box, drive, ext_n
