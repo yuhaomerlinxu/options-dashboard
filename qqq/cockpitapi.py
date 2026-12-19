@@ -1,0 +1,735 @@
+"""Live Kansoku-style QQQ / SPY / SPX cockpit API (/api/cockpit).
+
+Reuses recap5api's read-only Longbridge wrapper, TTL cache, and background
+5m refresh so we never open duplicate Longbridge connections or trigger
+connection-limit errors. Imports recap_v1_lib read-only via recap5api.
+Never places orders or exposes credentials.
+"""
+from __future__ import annotations
+
+import math
+import time
+from datetime import date, datetime, time as dtime, timedelta
+from zoneinfo import ZoneInfo
+
+import recap5api as R5
+import recap_v1_lib as R
+
+ET = ZoneInfo("America/New_York")
+BJ = ZoneInfo("Asia/Shanghai")
+
+SYMS = ("QQQ", "SPY", "SPX")
+TF_MAP = {"5m": "5m", "5": "5m", "m5": "5m", "15m": "15m", "15": "15m", "m15": "15m",
+          "1h": "1h", "60m": "1h", "60": "1h", "h1": "1h"}
+
+# Verified US macro, Treasury auction & NYSE holiday calendar (late Dec 2026 - early Jan 2027)
+# Dates & NYSE holidays align with qqq/us_market_calendar.py.
+EVENTS_CALENDAR = [
+    {
+        "date_iso": "2026-12-22",
+        "date_bj": "12/22 周二",
+        "time_bj": "21:15",
+        "time_et": "12/22 08:15 ET",
+        "cat": "macro",
+        "impact": "中",
+        "title": "美国 ADP 4周就业人数均值",
+        "detail": "圣诞周首个劳动力市场高频读数，关注盘前利率反应",
+    },
+    {
+        "date_iso": "2026-12-23",
+        "date_bj": "12/23 周三",
+        "time_bj": "02:00",
+        "time_et": "12/22 13:00 ET",
+        "cat": "auction",
+        "impact": "高",
+        "title": "美国 20 年期国债拍卖",
+        "detail": "关注长端美债收益率对 QQQ 盘中估值的扰动",
+    },
+    {
+        "date_iso": "2026-12-23",
+        "date_bj": "12/23 周三",
+        "time_bj": "21:30",
+        "time_et": "12/23 08:30 ET",
+        "cat": "macro",
+        "impact": "高",
+        "title": "美国核心 PCE 物价指数 / GDP / 耐用品订单 / 初请失业金",
+        "detail": "节前最密集宏观数据窗口，盘前 21:30 北京时间同步公布",
+    },
+    {
+        "date_iso": "2026-12-24",
+        "date_bj": "12/24 周四",
+        "time_bj": "00:30 / 02:00",
+        "time_et": "12/23 11:30 / 13:00 ET",
+        "cat": "auction",
+        "impact": "高",
+        "title": "美国 2 年期浮息债 & 5 年期 TIPS 拍卖",
+        "detail": "圣诞节前最后一批中长端美债供给落地",
+    },
+    {
+        "date_iso": "2026-12-24",
+        "date_bj": "12/25 周五 02:00 收盘",
+        "time_bj": "02:00 收盘",
+        "time_et": "12/24 13:00 ET",
+        "cat": "holiday",
+        "impact": "高",
+        "title": "平安夜美股提前收盘（NYSE / Nasdaq）",
+        "detail": "美东 12/24 13:00 提前 3 小时休市，午后流动性显著萎缩",
+    },
+    {
+        "date_iso": "2026-12-25",
+        "date_bj": "12/25 周五",
+        "time_bj": "全天休市",
+        "time_et": "12/25 全天",
+        "cat": "holiday",
+        "impact": "高",
+        "title": "圣诞节美股全天休市（Christmas Day）",
+        "detail": "NYSE 与 Nasdaq 全天休市，12/28 周一恢复正常交易",
+    },
+    {
+        "date_iso": "2026-12-28",
+        "date_bj": "12/29 周二",
+        "time_bj": "02:00",
+        "time_et": "12/28 13:00 ET",
+        "cat": "auction",
+        "impact": "高",
+        "title": "美国 2 年期 & 5 年期国债拍卖",
+        "detail": "年末最后一周中短端美债集中发行",
+    },
+    {
+        "date_iso": "2026-12-29",
+        "date_bj": "12/29 周二",
+        "time_bj": "23:00",
+        "time_et": "12/29 10:00 ET",
+        "cat": "macro",
+        "impact": "中",
+        "title": "美国谘商会消费者信心指数",
+        "detail": "同日美东 13:00（北京次日 02:00）7 年期美债拍卖",
+    },
+    {
+        "date_iso": "2026-12-30",
+        "date_bj": "12/30 周三",
+        "time_bj": "22:45",
+        "time_et": "12/30 09:45 ET",
+        "cat": "macro",
+        "impact": "中",
+        "title": "美国芝加哥 PMI",
+        "detail": "年末制造业景气前瞻读数",
+    },
+    {
+        "date_iso": "2026-12-31",
+        "date_bj": "12/31 周四",
+        "time_bj": "21:30",
+        "time_et": "12/31 08:30 ET",
+        "cat": "macro",
+        "impact": "中",
+        "title": "美国初请失业金人数（年末收官）",
+        "detail": "12/31 美股正常交易，关注年末机构再平衡与月度/年度期权到期",
+    },
+    {
+        "date_iso": "2027-01-01",
+        "date_bj": "01/01 周五",
+        "time_bj": "全天休市",
+        "time_et": "01/01 全天",
+        "cat": "holiday",
+        "impact": "高",
+        "title": "元旦美股全天休市（New Year's Day）",
+        "detail": "NYSE 与 Nasdaq 全天休市，2027/01/04 周一开启新年首个交易日",
+    },
+    {
+        "date_iso": "2027-01-04",
+        "date_bj": "01/04 周一",
+        "time_bj": "23:00",
+        "time_et": "01/04 10:00 ET",
+        "cat": "macro",
+        "impact": "高",
+        "title": "美国 ISM 制造业 PMI",
+        "detail": "新年首个重磅经济指标，定调一月宏观风险偏好",
+    },
+    {
+        "date_iso": "2027-01-08",
+        "date_bj": "01/08 周五",
+        "time_bj": "21:30",
+        "time_et": "01/08 08:30 ET",
+        "cat": "macro",
+        "impact": "高",
+        "title": "美国非农就业报告（NFP）与失业率",
+        "detail": "一月最核心就业数据，直接影响市场对后续美联储利率路径定价",
+    },
+]
+
+
+def _f(v, digits=2):
+    if v is None:
+        return None
+    try:
+        x = float(v)
+        if math.isnan(x) or math.isinf(x):
+            return None
+        return round(x, digits)
+    except (TypeError, ValueError):
+        return None
+
+
+def _market_phase(now_et: datetime) -> tuple[str, str, bool]:
+    """Return (phase_code, zh_label, is_active_refresh)."""
+    d = now_et.date()
+    if not R.is_trading_day(d):
+        return "closed", "休市", False
+    t = now_et.time()
+    close_t = R.session_close_time(d)
+    if dtime(4, 0) <= t < dtime(9, 30):
+        return "premarket", "盘前", True
+    if dtime(9, 30) <= t < close_t:
+        return "rth", "盘中", True
+    if close_t <= t < dtime(20, 0):
+        return "postmarket", "盘后", True
+    return "closed", "休市", False
+
+
+def _fmt_bj_hm(sess_iso: str, hm_et: str) -> str:
+    try:
+        d = date.fromisoformat(sess_iso)
+        hh, mm = [int(x) for x in hm_et.split(":")[:2]]
+        dt_et = datetime(d.year, d.month, d.day, hh, mm, tzinfo=ET)
+        dt_bj = dt_et.astimezone(BJ)
+        return dt_bj.strftime("%m/%d %H:%M")
+    except Exception:
+        return hm_et
+
+
+def _extract_ext_quote(q: dict | None, phase: str):
+    """Pick the most relevant extended-hours price if available."""
+    if not isinstance(q, dict):
+        return None, None, None
+    order = (
+        [("pre_market", "盘前"), ("overnight", "夜盘"), ("post_market", "盘后")]
+        if phase == "premarket"
+        else [("post_market", "盘后"), ("overnight", "夜盘"), ("pre_market", "盘前")]
+    )
+    for k, lab in order:
+        sub = q.get(k)
+        if isinstance(sub, dict) and sub.get("last") is not None:
+            px = _f(sub.get("last"), 2)
+            ts_raw = sub.get("timestamp")
+            ts_dt = None
+            if ts_raw:
+                try:
+                    ts_dt = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
+                except Exception:
+                    ts_dt = None
+            if px is not None:
+                return px, lab, ts_dt
+    return None, None, None
+
+
+def _quote_strip(p5_map: dict, now_et: datetime) -> dict:
+    phase, phase_label, is_active = _market_phase(now_et)
+
+    def build():
+        items = {}
+        for sym in ("QQQ", "SPY", "SPX", "VIX"):
+            lb = ".VIX.US" if sym == "VIX" else R5.SYMS[sym]
+            q = R5._quote(lb)
+            p5 = p5_map.get(sym) if sym != "VIX" else None
+            last = _f((q or {}).get("last"), 2)
+            prev = _f((q or {}).get("prev_close"), 2)
+            if last is None and p5 and p5.get("ok"):
+                last = _f(p5.get("last"), 2)
+            if prev is None and p5 and p5.get("ok"):
+                prev = _f(p5.get("prior_close"), 2)
+            chg_pct = None
+            if last is not None and prev:
+                chg_pct = round((last / prev - 1.0) * 100.0, 2)
+            elif (q or {}).get("change_percentage") is not None:
+                chg_pct = _f(q.get("change_percentage"), 2)
+
+            ext_px, ext_lab, ext_ts = _extract_ext_quote(q, phase)
+            ext_chg = round((ext_px / prev - 1.0) * 100.0, 2) if (ext_px is not None and prev) else None
+
+            qts = R5._quote_ts(q)
+            asof_dt = ext_ts or qts or now_et
+            items[sym] = {
+                "symbol": sym,
+                "last": last,
+                "prev_close": prev,
+                "chg_pct": chg_pct,
+                "ext_last": ext_px,
+                "ext_label": ext_lab,
+                "ext_chg_pct": ext_chg,
+                "ts_et": asof_dt.astimezone(ET).strftime("%m/%d %H:%M"),
+                "ts_bj": asof_dt.astimezone(BJ).strftime("%m/%d %H:%M"),
+            }
+        return {
+            "phase": phase,
+            "phase_label": phase_label,
+            "is_active": is_active,
+            "items": items,
+        }
+
+    ttl = 6 if is_active else 30
+    return R5._cached(("cockpit_strip", int(time.time() // ttl)), ttl, build, stale_ok=True)
+
+
+def _fetch_higher_tf(sym: str, tf: str, is_active: bool) -> list[dict]:
+    """Fetch 15m or 1h (60m) klines via lbsafe, compute EMA20/RSI14/MACD/SlowKD."""
+    lb = R5.SYMS[sym]
+    period = "15m" if tf == "15m" else "60m"
+    ttl = 15 if is_active else 180
+
+    def fn():
+        raw = R5._run(["kline", lb, "--period", period, "--count", "130"], 30) or []
+        parsed = []
+        for b in raw:
+            try:
+                ts_raw = b.get("time") or b.get("timestamp")
+                ts_et = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00")).astimezone(ET)
+                parsed.append({
+                    "ts": ts_et,
+                    "o": float(b["open"]),
+                    "h": float(b["high"]),
+                    "l": float(b["low"]),
+                    "c": float(b["close"]),
+                    "v": float(b.get("volume") or 0.0),
+                })
+            except Exception:
+                continue
+        if not parsed:
+            return []
+        parsed.sort(key=lambda x: x["ts"])
+
+        # Fold live quote into last bar if trading session is active
+        if is_active:
+            q = R5._quote(lb)
+            if q and q.get("last") is not None:
+                try:
+                    qlast = float(q["last"])
+                    qts = R5._quote_ts(q)
+                    if qts and qts.date() == parsed[-1]["ts"].date():
+                        parsed[-1]["c"] = qlast
+                        parsed[-1]["h"] = max(parsed[-1]["h"], qlast)
+                        parsed[-1]["l"] = min(parsed[-1]["l"], qlast)
+                except Exception:
+                    pass
+
+        closes = [b["c"] for b in parsed]
+        highs = [b["h"] for b in parsed]
+        lows = [b["l"] for b in parsed]
+        emas = R.compute_ema(closes)
+        rsi = R._rsi_wilder(closes, 14)
+        dif, dea, hist = R._macd(closes)
+        sk, sd = R5._slowkd(highs, lows, closes)
+
+        out = []
+        keep_n = 68 if tf == "15m" else 56
+        start_idx = max(0, len(parsed) - keep_n)
+        for idx, i in enumerate(range(start_idx, len(parsed)), 1):
+            b = parsed[i]
+            ts_et = b["ts"]
+            ts_bj = ts_et.astimezone(BJ)
+            out.append({
+                "n": idx,
+                "hm": ts_et.strftime("%m/%d %H:%M"),
+                "et": ts_et.strftime("%m/%d %H:%M"),
+                "bj": ts_bj.strftime("%m/%d %H:%M"),
+                "o": _f(b["o"], 4),
+                "h": _f(b["h"], 4),
+                "l": _f(b["l"], 4),
+                "c": _f(b["c"], 4),
+                "ema": _f(emas[i], 4),
+                "rsi": _f(rsi[i], 2),
+                "dif": _f(dif[i], 4),
+                "dea": _f(dea[i], 4),
+                "hist": _f(hist[i], 4),
+                "sk": _f(sk[i], 2),
+                "sd": _f(sd[i], 2),
+                "forming": False,
+            })
+        return out
+
+    return R5._cached(("cockpit_tf", sym, tf), ttl, fn, stale_ok=True)
+
+
+def _format_5m_bars(p5: dict) -> list[dict]:
+    sess = p5.get("session") or ""
+    out = []
+    for b in p5.get("bars") or []:
+        hm = str(b.get("hm") or "")
+        out.append({
+            "n": b.get("n"),
+            "hm": hm,
+            "et": f"{sess[5:]} {hm}" if len(sess) == 10 else hm,
+            "bj": _fmt_bj_hm(sess, hm),
+            "o": _f(b.get("o"), 4),
+            "h": _f(b.get("h"), 4),
+            "l": _f(b.get("l"), 4),
+            "c": _f(b.get("c"), 4),
+            "ema": _f(b.get("ema"), 4),
+            "rsi": _f(b.get("rsi"), 2),
+            "dif": _f(b.get("dif"), 4),
+            "dea": _f(b.get("dea"), 4),
+            "hist": _f(b.get("hist"), 4),
+            "sk": _f(b.get("sk"), 2),
+            "sd": _f(b.get("sd"), 2),
+            "forming": bool(b.get("forming")),
+        })
+    return out
+
+
+def _tf_summary(tf_label: str, bars: list[dict]) -> dict:
+    if not bars:
+        return {"tf": tf_label, "bias": "暂无数据", "tone": "neutral", "above_ema": None,
+                "macd": "—", "kd": "—", "rsi": None, "close": None, "ema": None}
+    b = bars[-1]
+    prev = bars[-2] if len(bars) >= 2 else b
+    c, ema = b.get("c"), b.get("ema")
+    dif, dea, hist = b.get("dif"), b.get("dea"), b.get("hist")
+    sk, sd, rsi = b.get("sk"), b.get("sd"), b.get("rsi")
+
+    score = 0
+    above_ema = None
+    if c is not None and ema is not None:
+        above_ema = c >= ema
+        score += 1 if above_ema else -1
+    macd_txt = "中性"
+    if dif is not None and dea is not None:
+        if dif > dea and (hist or 0) >= 0:
+            macd_txt = "金叉多头" if (prev.get("hist") or 0) <= (hist or 0) else "多头钝化"
+            score += 1
+        elif dif < dea and (hist or 0) <= 0:
+            macd_txt = "死叉空头" if (prev.get("hist") or 0) >= (hist or 0) else "空头收敛"
+            score -= 1
+    kd_txt = "—"
+    if sk is not None and sd is not None:
+        zone = "高位" if sk >= 80 else ("低位" if sk <= 20 else "中区")
+        cross = "金叉" if sk >= sd else "死叉"
+        kd_txt = f"{zone}{cross} ({sk:.0f}/{sd:.0f})"
+        if sk >= sd and sk < 85:
+            score += 0.5
+        elif sk < sd and sk > 15:
+            score -= 0.5
+
+    if score >= 1.5:
+        bias, tone = "多头结构", "bull"
+    elif score >= 0.5:
+        bias, tone = "偏多震荡", "bull"
+    elif score <= -1.5:
+        bias, tone = "空头结构", "bear"
+    elif score <= -0.5:
+        bias, tone = "偏空震荡", "bear"
+    else:
+        bias, tone = "中性震荡", "neutral"
+
+    return {
+        "tf": tf_label,
+        "bias": bias,
+        "tone": tone,
+        "above_ema": above_ema,
+        "close": c,
+        "ema": ema,
+        "dist_ema_pct": round((c / ema - 1.0) * 100.0, 2) if (c and ema) else None,
+        "macd": macd_txt,
+        "dif": dif,
+        "dea": dea,
+        "hist": hist,
+        "kd": kd_txt,
+        "sk": sk,
+        "sd": sd,
+        "rsi": rsi,
+    }
+
+
+def _filter_visible_setups(p5: dict) -> list[dict]:
+    """Keep ONLY winning (positive-R) closed trades + open/untriggered trades (matches /live5)."""
+    vis_nums = set(p5.get("visible") or [])
+    sess = p5.get("session") or ""
+    out = []
+    for s in p5.get("setups") or []:
+        if s.get("num") not in vis_nums:
+            continue
+        sig_hm = str(s.get("signal_hm") or "")
+        item = dict(s)
+        item["signal_bj"] = _fmt_bj_hm(sess, sig_hm)
+        out.append(item)
+    return out
+
+
+def _fmt_px(v, sym: str) -> str:
+    if v is None:
+        return "—"
+    return f"{v:.1f}" if sym == "SPX" else f"{v:.2f}"
+
+
+def _build_scenarios(sym: str, p5: dict, bars_5m: list[dict], tf_res: dict,
+                     vix_item: dict | None, visible_setups: list[dict]) -> dict:
+    """Dynamically synthesize Bull / Base / Bear technical reference scenarios."""
+    last = _f(p5.get("last"), 2) or (bars_5m[-1]["c"] if bars_5m else None)
+    prior = _f(p5.get("prior_close"), 2)
+    hi = _f(p5.get("high"), 2) or (max(b["h"] for b in bars_5m) if bars_5m else last)
+    lo = _f(p5.get("low"), 2) or (min(b["l"] for b in bars_5m) if bars_5m else last)
+    ema5 = bars_5m[-1]["ema"] if bars_5m else None
+    ema15 = tf_res["15m"].get("ema")
+    ema1h = tf_res["1h"].get("ema")
+    box = p5.get("box")
+
+    rng = max((hi - lo) if (hi and lo) else 1.0, (last or 100.0) * 0.0025)
+    pad = rng * 0.28
+
+    # Dynamic technical scoring for scenario weights
+    bull_pts = 0.0
+    bear_pts = 0.0
+    for k, w in (("5m", 1.2), ("15m", 1.5), ("1h", 1.8)):
+        t = tf_res[k]["tone"]
+        if t == "bull":
+            bull_pts += w
+        elif t == "bear":
+            bear_pts += w
+
+    if last and prior:
+        if last > prior:
+            bull_pts += 0.8
+        elif last < prior:
+            bear_pts += 0.8
+
+    vix_last = (vix_item or {}).get("last")
+    vix_chg = (vix_item or {}).get("chg_pct")
+    if vix_last is not None:
+        if vix_last < 18.0 and (vix_chg is None or vix_chg <= 0):
+            bull_pts += 0.6
+        elif vix_last >= 22.0 or (vix_chg is not None and vix_chg >= 8.0):
+            bear_pts += 0.8
+
+    long_sigs = [s for s in visible_setups if s.get("direction") == "long"]
+    short_sigs = [s for s in visible_setups if s.get("direction") == "short"]
+    bull_pts += min(len(long_sigs) * 0.5, 1.0)
+    bear_pts += min(len(short_sigs) * 0.5, 1.0)
+
+    # Convert points to clean weights summing to 100
+    diff = bull_pts - bear_pts
+    bull_w = int(round(max(15, min(65, 36 + diff * 6.5))))
+    bear_w = int(round(max(15, min(65, 34 - diff * 6.5))))
+    base_w = max(15, 100 - bull_w - bear_w)
+    # Normalize exact sum = 100
+    rem = 100 - (bull_w + base_w + bear_w)
+    base_w += rem
+
+    # Key reference levels
+    sup_ema = ema5 or ema15 or (last - rng * 0.25 if last else None)
+    key_sup = min(x for x in [sup_ema, box["high"] if box else None, prior] if x is not None) if last else lo
+    if last and key_sup and key_sup > last:
+        key_sup = sup_ema or lo
+    bull_trig = hi if hi else last
+    bull_inv = ema5 if (ema5 and last and ema5 < last) else (lo + rng * 0.35 if lo else last)
+    bull_tgt_lo = (hi + pad * 0.7) if hi else None
+    bull_tgt_hi = (hi + pad * 1.5) if hi else None
+
+    bear_trig = ema5 if (ema5 and last and ema5 < last) else (box["low"] if box else (last - rng * 0.25 if last else None))
+    bear_inv = hi if hi else last
+    bear_tgt_lo = (lo - pad * 0.6) if lo else None
+    bear_tgt_hi = prior if (prior and last and prior < last) else (lo + rng * 0.15 if lo else None)
+
+    base_lo = min(x for x in [ema5, box["low"] if box else None, lo + rng * 0.35 if lo else None] if x is not None) if last else lo
+    base_hi = hi if hi else last
+
+    m5 = tf_res["5m"]
+    m15 = tf_res["15m"]
+    h1 = tf_res["1h"]
+    vix_desc = (
+        f"VIX {vix_last:.2f}（{vix_chg:+.2f}%）" if (vix_last is not None and vix_chg is not None)
+        else (f"VIX {vix_last:.2f}" if vix_last is not None else "VIX 数据暂缺")
+    )
+
+    bull_ev = [
+        {
+            "source": "多周期均线结构",
+            "metric": f"5m {m5['bias']} / 15m {m15['bias']} / 1h {h1['bias']}",
+            "detail": f"现价 {_fmt_px(last, sym)} 对比 5m EMA20({_fmt_px(ema5, sym)})、15m EMA20({_fmt_px(ema15, sym)})、1h EMA20({_fmt_px(ema1h, sym)})。",
+            "tag": "均线",
+        },
+        {
+            "source": "动能与摆动指标",
+            "metric": f"5m MACD {m5['macd']} · SlowKD {m5['kd']}",
+            "detail": f"5m RSI(14)={m5['rsi'] if m5['rsi'] is not None else '—'}，15m MACD {m15['macd']}；若回踩不破均线则多头延续度更高。",
+            "tag": "动能",
+        },
+        {
+            "source": "价格行为信号",
+            "metric": f"可见多头形态 {len(long_sigs)} 条 / 空头 {len(short_sigs)} 条",
+            "detail": (
+                "最新可见信号：" + "、".join(f"{s['title']}({s['signal_hm']} ET)" for s in visible_setups[-2:])
+                if visible_setups else "当前时段暂无新增可见形态，观察前高与 EMA20 互动。"
+            ),
+            "tag": "形态",
+        },
+        {
+            "source": "波动率环境",
+            "metric": vix_desc,
+            "detail": "VIX 回落至 20 下方通常对应指数趋势延续环境；若盘中 VIX 快速拉升需警惕多头假突破。",
+            "tag": "VIX",
+        },
+    ]
+
+    base_ev = [
+        {
+            "source": "区间与前收锚点",
+            "metric": f"时段高低 {_fmt_px(lo, sym)} – {_fmt_px(hi, sym)}",
+            "detail": f"昨收 {_fmt_px(prior, sym)}，日内振幅 {_fmt_px(rng, sym)}。"
+                      + (f"开盘区间 {box['low']:.2f}–{box['high']:.2f}。" if box else ""),
+            "tag": "区间",
+        },
+        {
+            "source": "超买超卖缓冲",
+            "metric": f"5m SlowKD {m5['kd']} · RSI {m5['rsi'] if m5['rsi'] is not None else '—'}",
+            "detail": "短周期指标若进入高位钝化区，价格常以横盘消化斜率，等待 5m/15m EMA20 上移靠拢。",
+            "tag": "均值回归",
+        },
+        {
+            "source": "结构失效边界",
+            "metric": f"箱体观察带 {_fmt_px(base_lo, sym)} – {_fmt_px(base_hi, sym)}",
+            "detail": "未有效站稳上沿前容易反复拉锯；放量突破上沿或跌破均线支撑后区间结构解除。",
+            "tag": "边界",
+        },
+    ]
+
+    bear_ev = [
+        {
+            "source": "关键支撑防线",
+            "metric": f"跌破 {_fmt_px(bear_trig, sym)} 触发转弱观察",
+            "detail": f"若 5m 收盘连续失守 EMA20({_fmt_px(ema5, sym)}) 且 15m 动能翻绿，下行空间指向昨收 {_fmt_px(prior, sym)} 或时段低点 {_fmt_px(lo, sym)}。",
+            "tag": "破位",
+        },
+        {
+            "source": "动能背离与空头形态",
+            "metric": f"15m {m15['macd']} · 空头可见信号 {len(short_sigs)} 条",
+            "detail": (
+                "已出现空头结构：" + "、".join(f"{s['title']}({s['signal_hm']} ET)" for s in short_sigs[-2:])
+                if short_sigs else "当前尚未确认强势空头破位，需防止在上升趋势首次回踩 EMA20 时过早看空。"
+            ),
+            "tag": "风控",
+        },
+        {
+            "source": "波动率与情绪",
+            "metric": vix_desc,
+            "detail": "若 VIX 盘中急升或重返 20 上方，通常伴随指数长阴回撤与流动性收窄。",
+            "tag": "VIX",
+        },
+    ]
+
+    return {
+        "disclaimer": "技术情景推演与结构观察，仅供复盘与盘面跟踪参考，不构成投资建议。",
+        "bull": {
+            "key": "bull",
+            "label": "多头情景 Bull",
+            "weight": bull_w,
+            "summary": f"守住 {_fmt_px(bull_inv, sym)} 一线并放量站稳 {_fmt_px(bull_trig, sym)} 上方，延续顺势上行结构。",
+            "trigger": f"有效突破并站稳 {_fmt_px(bull_trig, sym)}",
+            "invalidation": f"5m 收盘跌破 {_fmt_px(bull_inv, sym)}",
+            "target": f"{_fmt_px(bull_tgt_lo, sym)} – {_fmt_px(bull_tgt_hi, sym)}",
+            "evidence": bull_ev,
+        },
+        "base": {
+            "key": "base",
+            "label": "震荡情景 Base",
+            "weight": base_w,
+            "summary": f"在 {_fmt_px(base_lo, sym)} 至 {_fmt_px(base_hi, sym)} 区间内横向换手，消化短周期指标乖离。",
+            "trigger": f"受阻于 {_fmt_px(base_hi, sym)} 且回踩获 {_fmt_px(base_lo, sym)} 承接",
+            "invalidation": f"放量脱离 {_fmt_px(base_lo, sym)} – {_fmt_px(base_hi, sym)} 箱体",
+            "target": f"围绕 EMA20({_fmt_px(ema5, sym)}) 窄幅整固",
+            "evidence": base_ev,
+        },
+        "bear": {
+            "key": "bear",
+            "label": "空头情景 Bear",
+            "weight": bear_w,
+            "summary": f"跌破 {_fmt_px(bear_trig, sym)} 且反抽无力，回测下方前收与日内低点流动性区。",
+            "trigger": f"有效跌破 {_fmt_px(bear_trig, sym)} 且反抽受阻",
+            "invalidation": f"重新收复并站稳 {_fmt_px(bear_inv, sym)}",
+            "target": f"{_fmt_px(bear_tgt_lo, sym)} – {_fmt_px(bear_tgt_hi, sym)}",
+            "evidence": bear_ev,
+        },
+    }
+
+
+def _events_for_today(now_bj: datetime) -> list[dict]:
+    today_iso = now_bj.date().isoformat()
+    out = []
+    for ev in EVENTS_CALENDAR:
+        item = dict(ev)
+        item["is_past"] = ev["date_iso"] < today_iso
+        out.append(item)
+    return out
+
+
+def payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
+    t0 = time.time()
+    sym = R5._norm(symbol) or "QQQ"
+    tf_norm = TF_MAP.get((tf or "5m").strip().lower(), "5m")
+    now_et = datetime.now(ET)
+    now_bj = now_et.astimezone(BJ)
+    phase, phase_label, is_active = _market_phase(now_et)
+
+    # Fetch 5m payloads for active symbol (and cached peers for strip)
+    p5_map = {}
+    for s in SYMS:
+        try:
+            p5_map[s] = R5.payload(s)
+        except Exception as e:
+            p5_map[s] = {"ok": False, "error": str(e)[:160], "symbol": s}
+
+    p5 = p5_map.get(sym) or {"ok": False, "error": "数据加载失败"}
+    strip = _quote_strip(p5_map, now_et)
+
+    bars_5m = _format_5m_bars(p5) if p5.get("ok") else []
+    bars_15m = _fetch_higher_tf(sym, "15m", is_active)
+    bars_1h = _fetch_higher_tf(sym, "1h", is_active)
+
+    active_bars = bars_5m if tf_norm == "5m" else (bars_15m if tf_norm == "15m" else bars_1h)
+    tf_res = {
+        "5m": _tf_summary("5m", bars_5m),
+        "15m": _tf_summary("15m", bars_15m),
+        "1h": _tf_summary("1h", bars_1h),
+    }
+
+    visible_setups = _filter_visible_setups(p5) if p5.get("ok") else []
+    vix_item = (strip.get("items") or {}).get("VIX")
+    scenarios = _build_scenarios(sym, p5, bars_5m, tf_res, vix_item, visible_setups)
+
+    proxy_note = p5.get("proxy_note") or ""
+    if sym == "SPX" and not proxy_note and p5.get("mode") == "session":
+        proxy_note = "SPX 5m/15m/1h 为长桥 .SPX.US 指数实时数据（盘前无指数报价时自动按 SPY 昨收比例换算并标注）。"
+
+    return {
+        "ok": bool(p5.get("ok")),
+        "error": p5.get("error") if not p5.get("ok") else None,
+        "symbol": sym,
+        "tf": tf_norm,
+        "session": p5.get("session"),
+        "mode": p5.get("mode"),
+        "phase": phase,
+        "phase_label": phase_label,
+        "is_active": is_active,
+        "in_progress": bool(p5.get("in_progress")),
+        "proxy": bool(p5.get("proxy")),
+        "proxy_note": proxy_note,
+        "prior_close": _f(p5.get("prior_close"), 2),
+        "open": _f(p5.get("open"), 2),
+        "high": _f(p5.get("high"), 2),
+        "low": _f(p5.get("low"), 2),
+        "last": _f(p5.get("last"), 2),
+        "chg_pct": _f(p5.get("chg_pct"), 2),
+        "gap_txt": p5.get("gap_txt") or "",
+        "subtitle": p5.get("subtitle") or "",
+        "box": p5.get("box"),
+        "quote_strip": strip,
+        "bars": active_bars,
+        "tf_resonance": tf_res,
+        "setups": visible_setups,
+        "hidden_closed": int(p5.get("hidden_closed") or 0),
+        "scenarios": scenarios,
+        "events": _events_for_today(now_bj),
+        "asof_et": p5.get("asof_et") or now_et.strftime("%H:%M"),
+        "asof_bj": p5.get("asof_bj") or now_bj.strftime("%H:%M"),
+        "server_time_bj": now_bj.strftime("%Y-%m-%d %H:%M:%S"),
+        "server_time_et": now_et.strftime("%Y-%m-%d %H:%M:%S"),
+        "refresh_hint_sec": 15 if is_active else 60,
+        "build_ms": int((time.time() - t0) * 1000),
+    }

@@ -380,6 +380,15 @@ class Mixin:
             self.send(200,json.dumps(r,ensure_ascii=False).encode(),'application/json; charset=utf-8')
         elif p.startswith('/qqq'+'/radar'):radar.handle(self,p,'')
         elif p=='/qqq'+'/static/lwc.js':self.send(200,LWC,'application/javascript')
+        elif p in ('/cockpit','/qqq/cockpit'):self.send(200,open(os.path.join(D,'cockpit.html'),'rb').read(),'text/html; charset=utf-8')
+        elif p=='/api/cockpit':
+            qs=parse_qs(urlparse(self.path).query)
+            try:
+                import cockpitapi
+                r=cockpitapi.payload((qs.get('symbol') or qs.get('s') or ['QQQ'])[0], (qs.get('tf') or ['5m'])[0])
+            except Exception as e:
+                r={'ok':False,'error':str(e)[:200]}
+            self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8')
         elif p in ('/live5','/spx/recap5'):self.send(200,open(os.path.join(D,'recap5.html'),'rb').read(),'text/html; charset=utf-8')
         elif p in ('/live5data','/spx/recap5data'):
             qs=parse_qs(urlparse(self.path).query)

@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>QQQ / SPY / SPX 实时驾驶舱 · Kansoku</title>
+<style>
+:root{
+  --bg:#090d16;--bg2:#0f1623;--card:#131c2e;--card2:#182338;--line:#22304a;--line2:#2d3f60;
+  --ink:#e8eef8;--muted:#8b9bb8;--dim:#60708d;
+  --bull:#10b981;--bull-bg:rgba(16,185,129,.12);--bull-bd:rgba(16,185,129,.35);
+  --bear:#f43f5e;--bear-bg:rgba(244,63,94,.12);--bear-bd:rgba(244,63,94,.35);
+  --amber:#f59e0b;--amber-bg:rgba(245,158,11,.12);--amber-bd:rgba(245,158,11,.35);
+  --cyan:#38bdf8;--cyan-bg:rgba(56,189,248,.12);--purple:#a78bfa;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","SF Pro Text","Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased}
+a{color:var(--cyan);text-decoration:none}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+
+/* Top Nav */
+.topnav{display:flex;align-items:center;gap:6px;padding:8px 12px;background:#070a12;border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+.topnav a{font-size:12px;color:var(--muted);padding:4px 9px;border-radius:6px;border:1px solid transparent}
+.topnav a:hover{color:var(--ink);background:var(--card)}
+.topnav a.here{color:var(--cyan);background:var(--cyan-bg);border-color:rgba(56,189,248,.35);font-weight:700}
+
+.wrap{max-width:1280px;margin:0 auto;padding:10px 12px 36px}
+
+/* Header & Quote Strip */
+.hdr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.brand{display:flex;align-items:center;gap:8px}
+.brand h1{margin:0;font-size:17px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:7px}
+.k-badge{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--cyan-bg);color:var(--cyan);border:1px solid rgba(56,189,248,.3)}
+.sess-pill{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;display:inline-flex;align-items:center;gap:5px}
+.sess-pill .dot{width:7px;height:7px;border-radius:50%}
+.sess-rth{background:var(--bull-bg);color:var(--bull);border:1px solid var(--bull-bd)}.sess-rth .dot{background:var(--bull);box-shadow:0 0 8px var(--bull)}
+.sess-pre,.sess-post{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-bd)}.sess-pre .dot,.sess-post .dot{background:var(--amber)}
+.sess-closed{background:rgba(139,155,184,.12);color:var(--muted);border:1px solid var(--line2)}.sess-closed .dot{background:var(--muted)}
+
+.ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ts-txt{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.btn{font-size:12px;font-weight:600;padding:5px 10px;border-radius:7px;background:var(--card);border:1px solid var(--line2);color:var(--ink);display:inline-flex;align-items:center;gap:5px;transition:.15s}
+.btn:hover{border-color:var(--cyan);color:var(--cyan)}
+.btn.on{background:var(--bull-bg);border-color:var(--bull-bd);color:var(--bull)}
+.btn.spin{opacity:.65;pointer-events:none}
+
+/* Symbol Switcher Strip */
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+@media(max-width:680px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.qcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;text-align:left;transition:.15s;position:relative}
+.qcard.click{cursor:pointer}
+.qcard.click:hover{border-color:var(--line2);background:var(--card2)}
+.qcard.active{border-color:var(--cyan);background:linear-gradient(180deg,rgba(56,189,248,.11),rgba(19,28,46,.95));box-shadow:0 0 0 1px rgba(56,189,248,.25) inset}
+.qcard .qt{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px}
+.qcard .qsym{font-weight:800;font-size:13.5px;letter-spacing:.3px}
+.qcard .qchg{font-family:var(--mono);font-size:12px;font-weight:700;padding:1px 6px;border-radius:5px}
+.up{color:var(--bull)}.dn{color:var(--bear)}.flat{color:var(--muted)}
+.qchg.up{background:var(--bull-bg)}.qchg.dn{background:var(--bear-bg)}.qchg.flat{background:rgba(139,155,184,.12)}
+.qcard .qpx{font-family:var(--mono);font-size:18px;font-weight:800;letter-spacing:-.3px}
+.qcard .qsub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:2px;display:flex;justify-content:space-between;gap:4px}
+
+/* Proxy / Info Banner */
+.banner{background:var(--amber-bg);border:1px solid var(--amber-bd);color:#fcd34d;border-radius:9px;padding:7px 11px;font-size:12px;margin-bottom:10px;display:none}
+.banner.show{display:block}
+.errbox{background:var(--bear-bg);border:1px solid var(--bear-bd);color:#fda4af;border-radius:9px;padding:10px 12px;margin-bottom:10px;display:none}
+.errbox.show{display:block}
+
+/* Main Grid */
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:12px}
+.panel-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.panel-title{font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:6px}
+.panel-sub{font-size:11.5px;color:var(--muted)}
+
+/* Chart Controls */
+.pills{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.pill{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:6px;background:var(--bg2);border:1px solid var(--line);color:var(--muted);transition:.12s}
+.pill:hover{color:var(--ink);border-color:var(--line2)}
+.pill.on{background:var(--cyan-bg);border-color:rgba(56,189,248,.45);color:var(--cyan)}
+.pill.on-amber{background:var(--amber-bg);border-color:var(--amber-bd);color:var(--amber)}
+
+/* HUD Bar */
+.hud{display:flex;flex-wrap:wrap;gap:6px 12px;padding:6px 9px;border-radius:8px;background:var(--bg2);border:1px solid var(--line);font-family:var(--mono);font-size:11.5px;margin-bottom:8px;color:var(--muted)}
+.hud b{color:var(--ink);font-weight:700}
+.hud .hi{color:var(--bull)}.hud .lo{color:var(--bear)}.hud .em{color:var(--cyan)}
+
+/* SVG Chart Container */
+.chart-box{width:100%;overflow:hidden;border-radius:9px;background:#080c14;border:1px solid var(--line);position:relative;touch-action:pan-y}
+.chart-box svg{display:block;width:100%;height:auto;user-select:none}
+
+/* Multi-TF Resonance */
+.res-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:520px){.res-grid{grid-template-columns:1fr}}
+.rcard{background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+.rcard-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+.rtf{font-family:var(--mono);font-weight:800;font-size:12.5px}
+.rtag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px}
+.rtag.bull{background:var(--bull-bg);color:var(--bull);border:1px solid var(--bull-bd)}
+.rtag.bear{background:var(--bear-bg);color:var(--bear);border:1px solid var(--bear-bd)}
+.rtag.neutral{background:rgba(139,155,184,.14);color:var(--muted);border:1px solid var(--line2)}
+.rmet{font-family:var(--mono);font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.rmet span b{color:var(--ink)}
+
+/* Signal Cards */
+.sig-list{display:flex;flex-direction:column;gap:8px}
+.sig{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;cursor:pointer;transition:.15s}
+.sig:hover{border-color:var(--line2);background:#141e31}
+.sig.sel{border-color:var(--cyan);box-shadow:0 0 0 1px rgba(56,189,248,.3) inset}
+.sig-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap}
+.sig-name{font-weight:800;font-size:13px;display:flex;align-items:center;gap:5px}
+.dir-b{font-size:11px;font-weight:800;padding:1px 6px;border-radius:5px}
+.dir-long{background:var(--bull-bg);color:var(--bull);border:1px solid var(--bull-bd)}
+.dir-short{background:var(--bear-bg);color:var(--bear);border:1px solid var(--bear-bd)}
+.r-badge{font-family:var(--mono);font-size:11.5px;font-weight:800;padding:1px 7px;border-radius:6px}
+.r-win{background:var(--bull-bg);color:var(--bull)}
+.r-open{background:var(--amber-bg);color:var(--amber)}
+.sig-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-family:var(--mono);font-size:11.5px;margin:6px 0;padding:6px 8px;background:rgba(9,13,22,.6);border-radius:7px}
+.sig-grid div span{display:block;font-size:10px;color:var(--dim)}
+.sig-times{font-family:var(--mono);font-size:11px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 10px;margin-bottom:4px}
+.sig-reasons{margin:4px 0 0;padding-left:15px;font-size:11.5px;color:var(--muted)}
+.sig-reasons li{margin-bottom:2px}
+.empty-box{padding:16px 12px;text-align:center;color:var(--muted);font-size:12.5px;background:var(--bg2);border-radius:9px;border:1px dashed var(--line2)}
+
+/* Scenarios (Bull / Base / Bear) */
+.wbar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--bg2);margin-bottom:10px;gap:2px}
+.wbar .wb-bull{background:var(--bull)}.wbar .wb-base{background:var(--amber)}.wbar .wb-bear{background:var(--bear)}
+.stabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.stab{padding:7px 8px;border-radius:8px;background:var(--bg2);border:1px solid var(--line);text-align:center;transition:.15s}
+.stab .sl{font-size:11.5px;font-weight:800;display:block}
+.stab .sw{font-family:var(--mono);font-size:13px;font-weight:800;margin-top:2px;display:block}
+.stab.on-bull{background:var(--bull-bg);border-color:var(--bull-bd);color:var(--bull)}
+.stab.on-base{background:var(--amber-bg);border-color:var(--amber-bd);color:var(--amber)}
+.stab.on-bear{background:var(--bear-bg);border-color:var(--bear-bd);color:var(--bear)}
+
+.sc-body{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 11px}
+.sc-sum{font-size:12.5px;color:var(--ink);margin-bottom:8px;line-height:1.5}
+.sc-kv{display:grid;grid-template-columns:1fr;gap:5px;margin-bottom:9px}
+.sc-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 8px;border-radius:6px;background:rgba(9,13,22,.55)}
+.sc-row .k{color:var(--muted);white-space:nowrap}
+.sc-row .v{font-family:var(--mono);font-weight:700;text-align:right}
+.ev-btn{width:100%;padding:7px 10px;border-radius:8px;background:var(--card2);border:1px solid var(--line2);color:var(--cyan);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:space-between}
+.ev-btn:hover{border-color:var(--cyan)}
+.ev-list{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.ev-item{padding:7px 9px;border-radius:7px;background:rgba(9,13,22,.7);border:1px solid var(--line)}
+.ev-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:2px}
+.ev-src{font-size:11.5px;font-weight:700;color:var(--ink)}
+.ev-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--cyan-bg);color:var(--cyan)}
+.ev-met{font-family:var(--mono);font-size:11.5px;color:var(--amber);margin-bottom:2px}
+.ev-det{font-size:11.5px;color:var(--muted)}
+.disc{font-size:11px;color:var(--dim);margin-top:8px;text-align:center}
+
+/* Event Calendar */
+.ev-cal{display:flex;flex-direction:column;gap:6px;max-height:360px;overflow-y:auto;padding-right:2px}
+.cal-row{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:grid;grid-template-columns:108px minmax(0,1fr);gap:8px;align-items:start}
+.cal-row.past{opacity:.48}
+.cal-dt{font-family:var(--mono);font-size:11px}
+.cal-dt b{display:block;color:var(--ink);font-size:11.5px}
+.cal-dt span{color:var(--dim);display:block}
+.cal-ti{font-weight:700;font-size:12.5px;margin-bottom:2px;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.imp-hi{font-size:10px;padding:1px 5px;border-radius:4px;background:var(--bear-bg);color:var(--bear);border:1px solid var(--bear-bd)}
+.imp-md{font-size:10px;padding:1px 5px;border-radius:4px;background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-bd)}
+.cal-de{font-size:11.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<nav class="topnav">
+  <a href="/">期权看板</a>
+  <a href="/cockpit" class="here">实时驾驶舱</a>
+  <a href="/live5">5分信号实时</a>
+  <a href="/qqq">QQQ实时</a>
+  <a href="/qqq/chart?s=QQQ">关键点位</a>
+  <a href="/strategy?symbol=QQQ">策略雷达</a>
+  <a href="/strategy/fly?symbol=SPX">蝶式雷达</a>
+</nav>
+
+<div class="wrap">
+  <div class="hdr">
+    <div class="brand">
+      <h1>QQQ / SPY / SPX 驾驶舱 <span class="k-badge">観測 LIVE</span></h1>
+      <span id="sessPill" class="sess-pill sess-closed"><span class="dot"></span><span id="sessTxt">加载中</span></span>
+    </div>
+    <div class="ctrl">
+      <span id="updTxt" class="ts-txt">更新时间: --</span>
+      <button id="autoBtn" class="btn on" type="button">● 自动刷新</button>
+      <button id="refBtn" class="btn" type="button">↻ 刷新</button>
+    </div>
+  </div>
+
+  <div id="errBox" class="errbox"></div>
+  <div id="proxyBanner" class="banner"></div>
+
+  <!-- Quote Strip -->
+  <div class="strip" id="quoteStrip">
+    <button class="qcard click active" data-sym="QQQ"><div class="qt"><span class="qsym">QQQ</span><span class="qchg flat">--</span></div><div class="qpx">--</div><div class="qsub"><span>加载中</span><span></span></div></button>
+    <button class="qcard click" data-sym="SPY"><div class="qt"><span class="qsym">SPY</span><span class="qchg flat">--</span></div><div class="qpx">--</div><div class="qsub"><span>加载中</span><span></span></div></button>
+    <button class="qcard click" data-sym="SPX"><div class="qt"><span class="qsym">SPX</span><span class="qchg flat">--</span></div><div class="qpx">--</div><div class="qsub"><span>加载中</span><span></span></div></button>
+    <div class="qcard" id="vixCard"><div class="qt"><span class="qsym">VIX</span><span class="qchg flat">--</span></div><div class="qpx">--</div><div class="qsub"><span>恐慌指数</span><span></span></div></div>
+  </div>
+
+  <div class="grid">
+    <!-- Left Column: Chart + Multi-TF Resonance + Signal Cards -->
+    <div>
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title"><span id="chartSym">QQQ</span> 实时多周期图表 <span id="chartSession" class="panel-sub"></span></div>
+          </div>
+          <div class="pills">
+            <button class="pill on" data-tf="5m">5m</button>
+            <button class="pill" data-tf="15m">15m</button>
+            <button class="pill" data-tf="1h">1h</button>
+          </div>
+        </div>
+
+        <div class="panel-hd" style="margin-bottom:6px">
+          <div class="pills">
+            <button class="pill on" id="tEma">EMA20</button>
+            <button class="pill on" id="tPat">形态标注</button>
+            <button class="pill on" id="tLvl">入场/止损线</button>
+            <button class="pill on" id="tBox">开盘区间</button>
+          </div>
+          <div class="pills">
+            <button class="pill on-amber" id="oscKd">SlowKD</button>
+            <button class="pill" id="oscRsi">RSI(14)</button>
+          </div>
+        </div>
+
+        <div class="hud" id="hudBar">触碰或悬停 K 线查看实时数据...</div>
+        <div class="chart-box" id="chartBox"></div>
+      </div>
+
+      <!-- Multi-TF Resonance -->
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">多周期共振仪表</div>
+          <div class="panel-sub">5m · 15m · 1h 均线与动能同步</div>
+        </div>
+        <div class="res-grid" id="resGrid"></div>
+      </div>
+
+      <!-- Live Price-Action Signals -->
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">5m 价格行为信号（同步 /live5 新规则）</div>
+          <div class="panel-sub" id="sigCountSub">仅展示盈利单与进行中仓位</div>
+        </div>
+        <div class="sig-list" id="sigList"></div>
+      </div>
+    </div>
+
+    <!-- Right Column: Bull / Base / Bear + Event Calendar -->
+    <div>
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">三档情景推演（Bull / Base / Bear）</div>
+          <div class="panel-sub">基于实时技术结构动态计算</div>
+        </div>
+        <div class="wbar" id="wBar">
+          <div class="wb-bull" style="width:34%"></div>
+          <div class="wb-base" style="width:33%"></div>
+          <div class="wb-bear" style="width:33%"></div>
+        </div>
+        <div class="stabs" id="scTabs">
+          <button class="stab on-bull" data-sc="bull"><span class="sl">多头 Bull</span><span class="sw" id="wBull">--%</span></button>
+          <button class="stab" data-sc="base"><span class="sl">震荡 Base</span><span class="sw" id="wBase">--%</span></button>
+          <button class="stab" data-sc="bear"><span class="sl">空头 Bear</span><span class="sw" id="wBear">--%</span></button>
+        </div>
+        <div class="sc-body" id="scBody"></div>
+        <div class="disc" id="scDisc">技术情景推演与结构观察，不构成投资建议。</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">美股宏观与休市日历</div>
+          <div class="pills" id="calFilters">
+            <button class="pill on" data-cat="all">全部</button>
+            <button class="pill" data-cat="macro">宏观</button>
+            <button class="pill" data-cat="auction">美债</button>
+            <button class="pill" data-cat="holiday">休市</button>
+          </div>
+        </div>
+        <div class="ev-cal" id="evCal"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const qs = new URLSearchParams(location.search);
+  const state = {
+    sym: (qs.get('symbol') || qs.get('s') || 'QQQ').toUpperCase(),
+    tf: (qs.get('tf') || '5m').toLowerCase(),
+    osc: 'kd',
+    showEma: true,
+    showPat: true,
+    showLvl: true,
+    showBox: true,
+    selSetupNum: null,
+    hoverIdx: null,
+    scKey: 'bull',
+    evOpen: true,
+    calCat: 'all',
+    auto: true,
+    timer: null,
+    data: null,
+  };
+  if(!['QQQ','SPY','SPX'].includes(state.sym)) state.sym = 'QQQ';
+  if(!['5m','15m','1h'].includes(state.tf)) state.tf = '5m';
+
+  const $ = id => document.getElementById(id);
+  const fmtPx = (v, sym) => (v == null || isNaN(v)) ? '—' : ((sym || state.sym) === 'SPX' ? Number(v).toFixed(1) : Number(v).toFixed(2));
+  const fmtSign = (v, suf='') => (v == null || isNaN(v)) ? '—' : ((v > 0 ? '+' : '') + Number(v).toFixed(2) + suf);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+  async function loadData(manual){
+    const refBtn = $('refBtn');
+    if(manual) refBtn.classList.add('spin');
+    try{
+      const url = '/api/cockpit?symbol=' + encodeURIComponent(state.sym) + '&tf=' + encodeURIComponent(state.tf);
+      const r = await fetch(url, {cache: 'no-store'});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      state.data = d;
+      $('errBox').classList.toggle('show', !d.ok && !!d.error);
+      if(!d.ok && d.error) $('errBox').textContent = '数据提示：' + d.error;
+      // Pick default starred or first setup if selection no longer exists
+      const setups = d.setups || [];
+      if(!setups.some(s => s.num === state.selSetupNum)){
+        const best = setups.find(s => s.starred) || setups[0];
+        state.selSetupNum = best ? best.num : null;
+      }
+      state.hoverIdx = null;
+      renderAll();
+      scheduleNext(d.refresh_hint_sec || 60);
+    }catch(e){
+      $('errBox').textContent = '实时数据刷新失败：' + e.message;
+      $('errBox').classList.add('show');
+      scheduleNext(30);
+    }finally{
+      refBtn.classList.remove('spin');
+    }
+  }
+
+  function scheduleNext(sec){
+    if(state.timer) clearTimeout(state.timer);
+    if(!state.auto) return;
+    const ms = Math.max(10, Math.min(120, sec)) * 1000;
+    $('autoBtn').textContent = '● 自动刷新 ' + Math.round(ms/1000) + 's';
+    state.timer = setTimeout(() => loadData(false), ms);
+  }
+
+  function renderAll(){
+    const d = state.data;
+    if(!d) return;
+    // Session pill
+    const sp = $('sessPill');
+    sp.className = 'sess-pill ' + (d.phase === 'rth' ? 'sess-rth' : (d.phase === 'premarket' || d.phase === 'postmarket' ? 'sess-pre' : 'sess-closed'));
+    $('sessTxt').textContent = d.phase_label || '休市';
+    $('updTxt').textContent = '更新: ' + (d.server_time_bj || '').slice(11,19) + ' 北京 · ' + (d.server_time_et || '').slice(11,16) + ' ET';
+
+    // Proxy banner
+    const pb = $('proxyBanner');
+    if(d.proxy_note){
+      pb.textContent = d.proxy_note;
+      pb.classList.add('show');
+    }else{
+      pb.classList.remove('show');
+    }
+
+    // Quote strip
+    const items = (d.quote_strip && d.quote_strip.items) || {};
+    document.querySelectorAll('#quoteStrip .qcard[data-sym]').forEach(el => {
+      const s = el.dataset.sym;
+      const it = items[s] || {};
+      el.classList.toggle('active', s === state.sym);
+      const cls = it.chg_pct > 0 ? 'up' : (it.chg_pct < 0 ? 'dn' : 'flat');
+      const extTxt = it.ext_last != null ? (it.ext_label + ' ' + fmtPx(it.ext_last, s)) : ('昨收 ' + fmtPx(it.prev_close, s));
+      el.innerHTML = '<div class="qt"><span class="qsym">' + s + '</span><span class="qchg ' + cls + '">' + fmtSign(it.chg_pct, '%') + '</span></div>'
+        + '<div class="qpx">' + fmtPx(it.last, s) + '</div>'
+        + '<div class="qsub"><span>' + esc(extTxt) + '</span><span>' + esc(it.ts_bj || '') + '</span></div>';
+    });
+    const vx = items.VIX || {};
+    const vcls = vx.chg_pct > 0 ? 'dn' : (vx.chg_pct < 0 ? 'up' : 'flat');
+    $('vixCard').innerHTML = '<div class="qt"><span class="qsym">VIX</span><span class="qchg ' + vcls + '">' + fmtSign(vx.chg_pct, '%') + '</span></div>'
+      + '<div class="qpx">' + (vx.last != null ? Number(vx.last).toFixed(2) : '—') + '</div>'
+      + '<div class="qsub"><span>波动率指数</span><span>' + esc(vx.ts_bj || '') + '</span></div>';
+
+    // Chart header
+    $('chartSym').textContent = d.symbol;
+    $('chartSession').textContent = (d.session ? ('交易日 ' + d.session) : '') + (d.gap_txt ? (' · ' + d.gap_txt) : '');
+    document.querySelectorAll('[data-tf]').forEach(b => b.classList.toggle('on', b.dataset.tf === state.tf));
+
+    renderChart();
+    renderResonance();
+    renderSignals();
+    renderScenarios();
+    renderEvents();
+  }
+
+  function renderChart(){
+    const d = state.data;
+    const bars = (d && d.bars) || [];
+    const boxEl = $('chartBox');
+    if(!bars.length){
+      boxEl.innerHTML = '<div class="empty-box">当前周期暂无 K 线数据</div>';
+      $('hudBar').textContent = '暂无 K 线数据';
+      return;
+    }
+
+    const W = 940, padL = 12, padR = 64, plotW = W - padL - padR;
+    const mainTop = 18, mainH = 246, mainBot = mainTop + mainH;
+    const macdTop = mainBot + 24, macdH = 78, macdBot = macdTop + macdH;
+    const oscTop = macdBot + 24, oscH = 76, oscBot = oscTop + oscH;
+    const totalH = oscBot + 24;
+
+    const n = bars.length;
+    const step = plotW / Math.max(n, 1);
+    const cw = Math.max(2.5, Math.min(10, step * 0.64));
+    const xOf = i => padL + (i + 0.5) * step;
+
+    // Selected setup (only projected on 5m)
+    const setups = state.tf === '5m' ? (d.setups || []) : [];
+    const activeSetup = setups.find(s => s.num === state.selSetupNum) || null;
+
+    let pMin = Infinity, pMax = -Infinity;
+    for(const b of bars){
+      if(b.l < pMin) pMin = b.l;
+      if(b.h > pMax) pMax = b.h;
+      if(state.showEma && b.ema != null){
+        if(b.ema < pMin) pMin = b.ema;
+        if(b.ema > pMax) pMax = b.ema;
+      }
+    }
+    if(state.showLvl && activeSetup){
+      [activeSetup.entry, activeSetup.stop, activeSetup.t1, activeSetup.t2].forEach(v => {
+        if(v != null){ if(v < pMin) pMin = v; if(v > pMax) pMax = v; }
+      });
+    }
+    if(d.prior_close != null && state.tf === '5m'){
+      if(d.prior_close >= pMin - (pMax-pMin)*0.35 && d.prior_close <= pMax + (pMax-pMin)*0.35){
+        pMin = Math.min(pMin, d.prior_close);
+        pMax = Math.max(pMax, d.prior_close);
+      }
+    }
+    const pPad = Math.max((pMax - pMin) * 0.08, (pMax || 100) * 0.001);
+    pMin -= pPad; pMax += pPad;
+    const yP = v => mainTop + (pMax - v) / (pMax - pMin) * mainH;
+
+    // MACD scale
+    let mAbs = 0.01;
+    for(const b of bars){
+      [b.dif, b.dea, b.hist].forEach(v => { if(v != null) mAbs = Math.max(mAbs, Math.abs(v)); });
+    }
+    mAbs *= 1.15;
+    const yM = v => macdTop + (mAbs - v) / (2 * mAbs) * macdH;
+    const yM0 = yM(0);
+
+    // Oscillator scale (0..100)
+    const yO = v => oscTop + (100 - Math.max(0, Math.min(100, v))) / 100 * oscH;
+
+    let svg = '<svg id="kSvg" viewBox="0 0 ' + W + ' ' + totalH + '" preserveAspectRatio="xMidYMid meet">';
+
+    // Grid lines (price)
+    for(let g = 0; g <= 4; g++){
+      const v = pMin + (pMax - pMin) * g / 4;
+      const y = yP(v);
+      svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="#172033" stroke-width="1"/>';
+      svg += '<text x="' + (W - padR + 5) + '" y="' + (y + 3.5).toFixed(1) + '" fill="#64748b" font-size="10" font-family="monospace">' + fmtPx(v) + '</text>';
+    }
+
+    // Opening range box (5m only)
+    if(state.showBox && state.tf === '5m' && d.box){
+      const i0 = Math.max(0, (d.box.start_n || 1) - 1);
+      const i1 = Math.min(n - 1, (d.box.end_n || 1) - 1);
+      if(i1 >= i0){
+        const bx = xOf(i0) - step * 0.45;
+        const bw = (i1 - i0 + 1) * step;
+        const by = yP(d.box.high);
+        const bh = Math.max(2, yP(d.box.low) - by);
+        svg += '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="rgba(245,158,11,.08)" stroke="rgba(245,158,11,.45)" stroke-dasharray="3,3" stroke-width="1"/>';
+      }
+    }
+
+    // Prior close line (5m)
+    if(state.tf === '5m' && d.prior_close != null && d.prior_close >= pMin && d.prior_close <= pMax){
+      const yp = yP(d.prior_close);
+      svg += '<line x1="' + padL + '" y1="' + yp.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yp.toFixed(1) + '" stroke="#64748b" stroke-dasharray="4,4" stroke-width="1"/>';
+      svg += '<text x="' + (padL + 4) + '" y="' + (yp - 3).toFixed(1) + '" fill="#94a3b8" font-size="9.5" font-family="monospace">昨收 ' + fmtPx(d.prior_close) + '</text>';
+    }
+
+    // Projected setup levels (Entry / Stop / 1R / 2R)
+    if(state.showLvl && activeSetup){
+      const lvls = [
+        {v: activeSetup.entry, col: '#38bdf8', lab: '入场'},
+        {v: activeSetup.stop, col: '#f43f5e', lab: '止损'},
+        {v: activeSetup.t1, col: '#10b981', lab: '1R'},
+        {v: activeSetup.t2, col: '#a78bfa', lab: '2R'},
+      ];
+      const startX = xOf(Math.max(0, (activeSetup.signal_n || 1) - 1));
+      for(const lv of lvls){
+        if(lv.v == null) continue;
+        const yl = yP(lv.v);
+        svg += '<line x1="' + startX.toFixed(1) + '" y1="' + yl.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yl.toFixed(1) + '" stroke="' + lv.col + '" stroke-dasharray="5,3" stroke-width="1.2" opacity="0.9"/>';
+        svg += '<rect x="' + (W - padR + 2) + '" y="' + (yl - 7).toFixed(1) + '" width="60" height="14" rx="3" fill="' + lv.col + '" opacity="0.92"/>';
+        svg += '<text x="' + (W - padR + 5) + '" y="' + (yl + 3).toFixed(1) + '" fill="#060a12" font-size="9" font-weight="700" font-family="monospace">' + lv.lab + ' ' + fmtPx(lv.v) + '</text>';
+      }
+    }
+
+    // Candlesticks
+    for(let i = 0; i < n; i++){
+      const b = bars[i];
+      const x = xOf(i);
+      const up = b.c >= b.o;
+      const col = up ? '#10b981' : '#f43f5e';
+      const yH = yP(b.h), yL = yP(b.l), yO = yP(b.o), yC = yP(b.c);
+      svg += '<line x1="' + x.toFixed(1) + '" y1="' + yH.toFixed(1) + '" x2="' + x.toFixed(1) + '" y2="' + yL.toFixed(1) + '" stroke="' + col + '" stroke-width="1.1"/>';
+      const by = Math.min(yO, yC), bh = Math.max(1.5, Math.abs(yC - yO));
+      svg += '<rect x="' + (x - cw/2).toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="' + col + '"' + (b.forming ? ' opacity="0.65"' : '') + '/>';
+    }
+
+    // EMA20 curve
+    if(state.showEma){
+      let pts = '';
+      for(let i = 0; i < n; i++){
+        if(bars[i].ema != null) pts += xOf(i).toFixed(1) + ',' + yP(bars[i].ema).toFixed(1) + ' ';
+      }
+      if(pts) svg += '<polyline fill="none" stroke="#38bdf8" stroke-width="1.6" points="' + pts.trim() + '"/>';
+    }
+
+    // Pattern annotations (5m)
+    if(state.showPat && setups.length){
+      for(const s of setups){
+        const idx = (s.entry_n || s.signal_n || 1) - 1;
+        if(idx < 0 || idx >= n) continue;
+        const b = bars[idx];
+        const x = xOf(idx);
+        const isLong = s.direction === 'long';
+        const col = isLong ? '#10b981' : '#f43f5e';
+        const y = isLong ? (yP(b.l) + 12) : (yP(b.h) - 12);
+        const tri = isLong
+          ? (x + ',' + (y - 6) + ' ' + (x - 5) + ',' + (y + 3) + ' ' + (x + 5) + ',' + (y + 3))
+          : (x + ',' + (y + 6) + ' ' + (x - 5) + ',' + (y - 3) + ' ' + (x + 5) + ',' + (y - 3));
+        const isSel = s.num === state.selSetupNum;
+        svg += '<polygon points="' + tri + '" fill="' + col + '" stroke="' + (isSel ? '#ffffff' : 'none') + '" stroke-width="1.2"/>';
+        const lbl = (s.starred ? '★' : '') + s.title + (s.r != null ? (' +' + s.r + 'R') : '');
+        const ly = isLong ? Math.min(mainBot - 4, y + 14) : Math.max(mainTop + 10, y - 8);
+        svg += '<text x="' + x.toFixed(1) + '" y="' + ly.toFixed(1) + '" fill="' + (isSel ? '#fde047' : col) + '" font-size="9.5" font-weight="700" text-anchor="middle">' + esc(lbl) + '</text>';
+      }
+    }
+
+    // Panel divider: MACD
+    svg += '<line x1="' + padL + '" y1="' + (macdTop - 10) + '" x2="' + (W - padR) + '" y2="' + (macdTop - 10) + '" stroke="#1e293b" stroke-width="1"/>';
+    svg += '<text x="' + (padL + 2) + '" y="' + (macdTop + 1) + '" fill="#94a3b8" font-size="10" font-weight="700">MACD(12,26,9)</text>';
+    svg += '<line x1="' + padL + '" y1="' + yM0.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yM0.toFixed(1) + '" stroke="#263449" stroke-width="1"/>';
+    let difPts = '', deaPts = '';
+    for(let i = 0; i < n; i++){
+      const b = bars[i], x = xOf(i);
+      if(b.hist != null){
+        const yh = yM(b.hist);
+        svg += '<rect x="' + (x - cw/2).toFixed(1) + '" y="' + Math.min(yM0, yh).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + Math.max(1, Math.abs(yh - yM0)).toFixed(1) + '" fill="' + (b.hist >= 0 ? 'rgba(16,185,129,.55)' : 'rgba(244,63,94,.55)') + '"/>';
+      }
+      if(b.dif != null) difPts += x.toFixed(1) + ',' + yM(b.dif).toFixed(1) + ' ';
+      if(b.dea != null) deaPts += x.toFixed(1) + ',' + yM(b.dea).toFixed(1) + ' ';
+    }
+    if(difPts) svg += '<polyline fill="none" stroke="#38bdf8" stroke-width="1.3" points="' + difPts.trim() + '"/>';
+    if(deaPts) svg += '<polyline fill="none" stroke="#f59e0b" stroke-width="1.3" points="' + deaPts.trim() + '"/>';
+
+    // Panel divider: SlowKD or RSI
+    svg += '<line x1="' + padL + '" y1="' + (oscTop - 10) + '" x2="' + (W - padR) + '" y2="' + (oscTop - 10) + '" stroke="#1e293b" stroke-width="1"/>';
+    const isKd = state.osc === 'kd';
+    svg += '<text x="' + (padL + 2) + '" y="' + (oscTop + 1) + '" fill="#94a3b8" font-size="10" font-weight="700">' + (isKd ? 'SlowKD(14,3,3)' : 'RSI(14)') + '</text>';
+    const hiRef = isKd ? 80 : 70, loRef = isKd ? 20 : 30;
+    [hiRef, loRef].forEach(lv => {
+      const y = yO(lv);
+      svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="#334155" stroke-dasharray="3,3" stroke-width="1"/>';
+      svg += '<text x="' + (W - padR + 5) + '" y="' + (y + 3).toFixed(1) + '" fill="#64748b" font-size="9.5" font-family="monospace">' + lv + '</text>';
+    });
+    if(isKd){
+      let kPts = '', dPts = '';
+      for(let i = 0; i < n; i++){
+        const x = xOf(i);
+        if(bars[i].sk != null) kPts += x.toFixed(1) + ',' + yO(bars[i].sk).toFixed(1) + ' ';
+        if(bars[i].sd != null) dPts += x.toFixed(1) + ',' + yO(bars[i].sd).toFixed(1) + ' ';
+      }
+      if(kPts) svg += '<polyline fill="none" stroke="#38bdf8" stroke-width="1.35" points="' + kPts.trim() + '"/>';
+      if(dPts) svg += '<polyline fill="none" stroke="#f59e0b" stroke-width="1.35" points="' + dPts.trim() + '"/>';
+    }else{
+      let rPts = '';
+      for(let i = 0; i < n; i++){
+        if(bars[i].rsi != null) rPts += xOf(i).toFixed(1) + ',' + yO(bars[i].rsi).toFixed(1) + ' ';
+      }
+      if(rPts) svg += '<polyline fill="none" stroke="#a78bfa" stroke-width="1.45" points="' + rPts.trim() + '"/>';
+    }
+
+    // X-axis time ticks (ET)
+    const tickCount = Math.min(7, n);
+    for(let t = 0; t < tickCount; t++){
+      const idx = Math.min(n - 1, Math.round(t * (n - 1) / Math.max(1, tickCount - 1)));
+      const x = xOf(idx);
+      svg += '<text x="' + x.toFixed(1) + '" y="' + (totalH - 6) + '" fill="#64748b" font-size="9.5" font-family="monospace" text-anchor="middle">' + esc(bars[idx].hm) + '</text>';
+    }
+
+    // Crosshair placeholder
+    svg += '<line id="chX" x1="0" y1="' + mainTop + '" x2="0" y2="' + oscBot + '" stroke="#94a3b8" stroke-dasharray="3,3" stroke-width="1" visibility="hidden"/>';
+    svg += '<rect id="hitArea" x="' + padL + '" y="0" width="' + plotW + '" height="' + totalH + '" fill="transparent"/>';
+    svg += '</svg>';
+
+    boxEl.innerHTML = svg;
+    const svgEl = $('kSvg');
+    const chX = $('chX');
+
+    function updateHud(idx){
+      const i = Math.max(0, Math.min(n - 1, idx));
+      const b = bars[i];
+      const up = b.c >= b.o;
+      $('hudBar').innerHTML =
+        '<span><b>' + esc(b.bj) + '</b> 北京 (' + esc(b.et) + ' ET)</span>' +
+        '<span>O <b>' + fmtPx(b.o) + '</b></span>' +
+        '<span>H <b class="hi">' + fmtPx(b.h) + '</b></span>' +
+        '<span>L <b class="lo">' + fmtPx(b.l) + '</b></span>' +
+        '<span>C <b class="' + (up ? 'hi' : 'lo') + '">' + fmtPx(b.c) + '</b></span>' +
+        '<span>EMA20 <b class="em">' + fmtPx(b.ema) + '</b></span>' +
+        '<span>MACD <b>' + (b.hist != null ? b.hist.toFixed(2) : '—') + '</b></span>' +
+        '<span>KD <b>' + (b.sk != null ? b.sk.toFixed(0) : '—') + '/' + (b.sd != null ? b.sd.toFixed(0) : '—') + '</b></span>' +
+        '<span>RSI <b>' + (b.rsi != null ? b.rsi.toFixed(1) : '—') + '</b></span>';
+    }
+
+    function onPtr(clientX){
+      const rect = svgEl.getBoundingClientRect();
+      const vx = (clientX - rect.left) / rect.width * W;
+      const idx = Math.max(0, Math.min(n - 1, Math.floor((vx - padL) / step)));
+      state.hoverIdx = idx;
+      const x = xOf(idx);
+      chX.setAttribute('x1', x.toFixed(1));
+      chX.setAttribute('x2', x.toFixed(1));
+      chX.setAttribute('visibility', 'visible');
+      updateHud(idx);
+    }
+
+    svgEl.addEventListener('mousemove', e => onPtr(e.clientX));
+    svgEl.addEventListener('mouseleave', () => {
+      chX.setAttribute('visibility', 'hidden');
+      updateHud(n - 1);
+    });
+    svgEl.addEventListener('touchstart', e => { if(e.touches[0]) onPtr(e.touches[0].clientX); }, {passive: true});
+    svgEl.addEventListener('touchmove', e => { if(e.touches[0]) onPtr(e.touches[0].clientX); }, {passive: true});
+
+    updateHud(n - 1);
+  }
+
+  function renderResonance(){
+    const res = (state.data && state.data.tf_resonance) || {};
+    const html = ['5m','15m','1h'].map(k => {
+      const r = res[k] || {};
+      const dist = r.dist_ema_pct != null ? (' (' + fmtSign(r.dist_ema_pct, '%') + ')') : '';
+      return '<div class="rcard">'
+        + '<div class="rcard-hd"><span class="rtf">' + k.toUpperCase() + '</span><span class="rtag ' + esc(r.tone || 'neutral') + '">' + esc(r.bias || '—') + '</span></div>'
+        + '<div class="rmet">'
+        + '<span>EMA20: <b>' + fmtPx(r.ema) + '</b>' + esc(dist) + '</span>'
+        + '<span>MACD: <b>' + esc(r.macd || '—') + '</b></span>'
+        + '<span>KD: <b>' + esc(r.kd || '—') + '</b> · RSI <b>' + (r.rsi != null ? r.rsi.toFixed(1) : '—') + '</b></span>'
+        + '</div></div>';
+    }).join('');
+    $('resGrid').innerHTML = html;
+  }
+
+  function renderSignals(){
+    const d = state.data;
+    const setups = (d && d.setups) || [];
+    $('sigCountSub').textContent = '可见 ' + setups.length + ' 条（仅展示盈利单与进行中仓位）';
+    if(!setups.length){
+      $('sigList').innerHTML = '<div class="empty-box">当前时段暂无可见信号（已止损单自动隐藏，新信号将在 5m K 线收盘时实时出现）</div>';
+      return;
+    }
+    $('sigList').innerHTML = setups.map(s => {
+      const isLong = s.direction === 'long';
+      const isSel = s.num === state.selSetupNum;
+      let rTxt = '待触发', rCls = 'r-open';
+      if(s.status === 'closed' && s.r != null){
+        rTxt = (s.r >= 0 ? '+' : '') + Number(s.r).toFixed(1) + 'R (' + esc(s.exit_reason || '收盘') + ')';
+        rCls = 'r-win';
+      }else if(s.status === 'open'){
+        rTxt = '进行中 ' + (s.current_r != null ? fmtSign(s.current_r, 'R') : '');
+        rCls = 'r-open';
+      }
+      const entryTime = s.entry_et ? ('入场 ' + s.entry_bj + ' 北京 (' + s.entry_et + ' ET)') : ('信号 ' + s.signal_bj + ' 北京 (' + s.signal_hm + ' ET)');
+      const exitTime = s.exit_et ? (' · 出场 ' + s.exit_bj + ' 北京 (' + s.exit_et + ' ET)') : '';
+      const reasons = (s.reason || []).map(r => '<li>' + esc(r) + '</li>').join('');
+      return '<div class="sig' + (isSel ? ' sel' : '') + '" data-num="' + s.num + '">'
+        + '<div class="sig-top">'
+        + '<div class="sig-name">' + (s.starred ? '★ ' : '') + esc(s.title) + ' <span class="dir-b ' + (isLong ? 'dir-long' : 'dir-short') + '">' + esc(s.action || (isLong ? '买Call' : '买Put')) + '</span></div>'
+        + '<span class="r-badge ' + rCls + '">' + rTxt + '</span>'
+        + '</div>'
+        + '<div class="sig-times"><span>' + esc(entryTime + exitTime) + '</span></div>'
+        + '<div class="sig-grid">'
+        + '<div><span>入场价</span>' + fmtPx(s.entry_px != null ? s.entry_px : s.entry) + '</div>'
+        + '<div><span>止损价</span>' + fmtPx(s.stop) + '</div>'
+        + '<div><span>1R 目标</span>' + fmtPx(s.t1) + '</div>'
+        + '<div><span>2R 目标</span>' + fmtPx(s.t2) + '</div>'
+        + '</div>'
+        + (reasons ? '<ul class="sig-reasons">' + reasons + '</ul>' : '')
+        + '</div>';
+    }).join('');
+
+    document.querySelectorAll('#sigList .sig').forEach(el => {
+      el.addEventListener('click', () => {
+        state.selSetupNum = Number(el.dataset.num);
+        if(state.tf !== '5m'){
+          state.tf = '5m';
+          loadData(false);
+        }else{
+          renderSignals();
+          renderChart();
+        }
+      });
+    });
+  }
+
+  function renderScenarios(){
+    const sc = state.data && state.data.scenarios;
+    if(!sc) return;
+    $('wBull').textContent = sc.bull.weight + '%';
+    $('wBase').textContent = sc.base.weight + '%';
+    $('wBear').textContent = sc.bear.weight + '%';
+    $('wBar').innerHTML =
+      '<div class="wb-bull" style="width:' + sc.bull.weight + '%"></div>' +
+      '<div class="wb-base" style="width:' + sc.base.weight + '%"></div>' +
+      '<div class="wb-bear" style="width:' + sc.bear.weight + '%"></div>';
+
+    document.querySelectorAll('#scTabs .stab').forEach(b => {
+      const k = b.dataset.sc;
+      b.className = 'stab' + (k === state.scKey ? (' on-' + k) : '');
+    });
+
+    const cur = sc[state.scKey] || sc.bull;
+    const evHtml = (cur.evidence || []).map(ev =>
+      '<div class="ev-item">'
+      + '<div class="ev-hd"><span class="ev-src">' + esc(ev.source) + '</span><span class="ev-tag">' + esc(ev.tag) + '</span></div>'
+      + '<div class="ev-met">' + esc(ev.metric) + '</div>'
+      + '<div class="ev-det">' + esc(ev.detail) + '</div>'
+      + '</div>'
+    ).join('');
+
+    $('scBody').innerHTML =
+      '<div class="sc-sum">' + esc(cur.summary) + '</div>'
+      + '<div class="sc-kv">'
+      + '<div class="sc-row"><span class="k">触发条件</span><span class="v">' + esc(cur.trigger) + '</span></div>'
+      + '<div class="sc-row"><span class="k">失效边界</span><span class="v">' + esc(cur.invalidation) + '</span></div>'
+      + '<div class="sc-row"><span class="k">参考目标区</span><span class="v">' + esc(cur.target) + '</span></div>'
+      + '</div>'
+      + '<button class="ev-btn" id="evToggle" type="button"><span>追问：凭什么？（实时技术依据溯源）</span><span>' + (state.evOpen ? '收起 ▲' : '展开 ▼') + '</span></button>'
+      + (state.evOpen ? '<div class="ev-list">' + evHtml + '</div>' : '');
+
+    $('evToggle').addEventListener('click', () => {
+      state.evOpen = !state.evOpen;
+      renderScenarios();
+    });
+    if(sc.disclaimer) $('scDisc').textContent = sc.disclaimer;
+  }
+
+  function renderEvents(){
+    const evs = (state.data && state.data.events) || [];
+    const list = state.calCat === 'all' ? evs : evs.filter(e => e.cat === state.calCat);
+    if(!list.length){
+      $('evCal').innerHTML = '<div class="empty-box">该分类暂无事件</div>';
+      return;
+    }
+    $('evCal').innerHTML = list.map(e =>
+      '<div class="cal-row' + (e.is_past ? ' past' : '') + '">'
+      + '<div class="cal-dt"><b>' + esc(e.date_bj) + '</b><span>' + esc(e.time_bj) + ' 北京</span><span>' + esc(e.time_et) + '</span></div>'
+      + '<div><div class="cal-ti">' + esc(e.title) + '<span class="' + (e.impact === '高' ? 'imp-hi' : 'imp-md') + '">' + esc(e.impact) + '影响</span></div>'
+      + '<div class="cal-de">' + esc(e.detail) + '</div></div>'
+      + '</div>'
+    ).join('');
+  }
+
+  // Event bindings
+  document.querySelectorAll('#quoteStrip .qcard[data-sym]').forEach(el => {
+    el.addEventListener('click', () => {
+      const s = el.dataset.sym;
+      if(s === state.sym) return;
+      state.sym = s;
+      state.selSetupNum = null;
+      history.replaceState(null, '', '/cockpit?symbol=' + s + '&tf=' + state.tf);
+      loadData(true);
+    });
+  });
+
+  document.querySelectorAll('[data-tf]').forEach(b => {
+    b.addEventListener('click', () => {
+      const tf = b.dataset.tf;
+      if(tf === state.tf) return;
+      state.tf = tf;
+      history.replaceState(null, '', '/cockpit?symbol=' + state.sym + '&tf=' + tf);
+      loadData(true);
+    });
+  });
+
+  $('tEma').addEventListener('click', () => { state.showEma = !state.showEma; $('tEma').classList.toggle('on', state.showEma); renderChart(); });
+  $('tPat').addEventListener('click', () => { state.showPat = !state.showPat; $('tPat').classList.toggle('on', state.showPat); renderChart(); });
+  $('tLvl').addEventListener('click', () => { state.showLvl = !state.showLvl; $('tLvl').classList.toggle('on', state.showLvl); renderChart(); });
+  $('tBox').addEventListener('click', () => { state.showBox = !state.showBox; $('tBox').classList.toggle('on', state.showBox); renderChart(); });
+  $('oscKd').addEventListener('click', () => { state.osc = 'kd'; $('oscKd').classList.add('on-amber'); $('oscRsi').classList.remove('on-amber'); renderChart(); });
+  $('oscRsi').addEventListener('click', () => { state.osc = 'rsi'; $('oscRsi').classList.add('on-amber'); $('oscKd').classList.remove('on-amber'); renderChart(); });
+
+  document.querySelectorAll('#scTabs .stab').forEach(b => {
+    b.addEventListener('click', () => {
+      state.scKey = b.dataset.sc;
+      renderScenarios();
+    });
+  });
+
+  document.querySelectorAll('#calFilters .pill').forEach(b => {
+    b.addEventListener('click', () => {
+      state.calCat = b.dataset.cat;
+      document.querySelectorAll('#calFilters .pill').forEach(x => x.classList.toggle('on', x === b));
+      renderEvents();
+    });
+  });
+
+  $('autoBtn').addEventListener('click', () => {
+    state.auto = !state.auto;
+    $('autoBtn').classList.toggle('on', state.auto);
+    if(state.auto){
+      loadData(false);
+    }else{
+      if(state.timer) clearTimeout(state.timer);
+      $('autoBtn').textContent = '○ 自动刷新已暂停';
+    }
+  });
+  $('refBtn').addEventListener('click', () => loadData(true));
+
+  loadData(true);
+})();
+</script>
+</body>
+</html>
