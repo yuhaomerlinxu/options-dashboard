@@ -36,7 +36,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .sess-pill{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;display:inline-flex;align-items:center;gap:5px}
 .sess-pill .dot{width:7px;height:7px;border-radius:50%}
 .sess-rth{background:var(--bull-bg);color:var(--bull);border:1px solid var(--bull-bd)}.sess-rth .dot{background:var(--bull);box-shadow:0 0 8px var(--bull)}
-.sess-pre,.sess-post{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-bd)}.sess-pre .dot,.sess-post .dot{background:var(--amber)}
+.sess-pre,.sess-post,.sess-overnight{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-bd)}.sess-pre .dot,.sess-post .dot,.sess-overnight .dot{background:var(--amber)}
 .sess-closed{background:rgba(139,155,184,.12);color:var(--muted);border:1px solid var(--line2)}.sess-closed .dot{background:var(--muted)}
 
 .ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -181,7 +181,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
   <div class="hdr">
     <div class="brand">
       <h1>QQQ / SPY / SPX 驾驶舱 <span class="k-badge">観測 LIVE</span></h1>
-      <span id="sessPill" class="sess-pill sess-closed"><span class="dot"></span><span id="sessTxt">加载中</span></span>
+      <span id="sessPill" class="sess-pill sess-closed"><span class="dot"></span><span id="sessTxt">连接中</span></span>
     </div>
     <div class="ctrl">
       <span id="updTxt" class="ts-txt">更新时间: --</span>
@@ -312,23 +312,47 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
   if(!['QQQ','SPY','SPX'].includes(state.sym)) state.sym = 'QQQ';
   if(!['5m','15m','1h'].includes(state.tf)) state.tf = '5m';
 
+  const STATIC_EVENTS = [{"date_iso": "2026-12-22", "date_bj": "12/22 周二", "time_bj": "21:15", "time_et": "12/22 08:15 ET", "cat": "macro", "impact": "中", "title": "美国 ADP 4周就业人数均值", "detail": "圣诞周首个劳动力市场高频读数，关注盘前利率反应", "is_past": false}, {"date_iso": "2026-12-23", "date_bj": "12/23 周三", "time_bj": "02:00", "time_et": "12/22 13:00 ET", "cat": "auction", "impact": "高", "title": "美国 20 年期国债拍卖", "detail": "关注长端美债收益率对 QQQ 盘中估值的扰动", "is_past": false}, {"date_iso": "2026-12-23", "date_bj": "12/23 周三", "time_bj": "21:30", "time_et": "12/23 08:30 ET", "cat": "macro", "impact": "高", "title": "美国核心 PCE 物价指数 / GDP / 耐用品订单 / 初请失业金", "detail": "节前最密集宏观数据窗口，盘前 21:30 北京时间同步公布", "is_past": false}, {"date_iso": "2026-12-24", "date_bj": "12/24 周四", "time_bj": "00:30 / 02:00", "time_et": "12/23 11:30 / 13:00 ET", "cat": "auction", "impact": "高", "title": "美国 2 年期浮息债 & 5 年期 TIPS 拍卖", "detail": "圣诞节前最后一批中长端美债供给落地", "is_past": false}, {"date_iso": "2026-12-24", "date_bj": "12/25 周五 02:00 收盘", "time_bj": "02:00 收盘", "time_et": "12/24 13:00 ET", "cat": "holiday", "impact": "高", "title": "平安夜美股提前收盘（NYSE / Nasdaq）", "detail": "美东 12/24 13:00 提前 3 小时休市，午后流动性显著萎缩", "is_past": false}, {"date_iso": "2026-12-25", "date_bj": "12/25 周五", "time_bj": "全天休市", "time_et": "12/25 全天", "cat": "holiday", "impact": "高", "title": "圣诞节美股全天休市（Christmas Day）", "detail": "NYSE 与 Nasdaq 全天休市，12/28 周一恢复正常交易", "is_past": false}, {"date_iso": "2026-12-28", "date_bj": "12/29 周二", "time_bj": "02:00", "time_et": "12/28 13:00 ET", "cat": "auction", "impact": "高", "title": "美国 2 年期 & 5 年期国债拍卖", "detail": "年末最后一周中短端美债集中发行", "is_past": false}, {"date_iso": "2026-12-29", "date_bj": "12/29 周二", "time_bj": "23:00", "time_et": "12/29 10:00 ET", "cat": "macro", "impact": "中", "title": "美国谘商会消费者信心指数", "detail": "同日美东 13:00（北京次日 02:00）7 年期美债拍卖", "is_past": false}, {"date_iso": "2026-12-30", "date_bj": "12/30 周三", "time_bj": "22:45", "time_et": "12/30 09:45 ET", "cat": "macro", "impact": "中", "title": "美国芝加哥 PMI", "detail": "年末制造业景气前瞻读数", "is_past": false}, {"date_iso": "2026-12-31", "date_bj": "12/31 周四", "time_bj": "21:30", "time_et": "12/31 08:30 ET", "cat": "macro", "impact": "中", "title": "美国初请失业金人数（年末收官）", "detail": "12/31 美股正常交易，关注年末机构再平衡与月度/年度期权到期", "is_past": false}, {"date_iso": "2027-01-01", "date_bj": "01/01 周五", "time_bj": "全天休市", "time_et": "01/01 全天", "cat": "holiday", "impact": "高", "title": "元旦美股全天休市（New Year's Day）", "detail": "NYSE 与 Nasdaq 全天休市，2027/01/04 周一开启新年首个交易日", "is_past": false}, {"date_iso": "2027-01-04", "date_bj": "01/04 周一", "time_bj": "23:00", "time_et": "01/04 10:00 ET", "cat": "macro", "impact": "高", "title": "美国 ISM 制造业 PMI", "detail": "新年首个重磅经济指标，定调一月宏观风险偏好", "is_past": false}, {"date_iso": "2027-01-08", "date_bj": "01/08 周五", "time_bj": "21:30", "time_et": "01/08 08:30 ET", "cat": "macro", "impact": "高", "title": "美国非农就业报告（NFP）与失业率", "detail": "一月最核心就业数据，直接影响市场对后续美联储利率路径定价", "is_past": false}];
   const $ = id => document.getElementById(id);
   const fmtPx = (v, sym) => (v == null || isNaN(v)) ? '—' : ((sym || state.sym) === 'SPX' ? Number(v).toFixed(1) : Number(v).toFixed(2));
   const fmtSign = (v, suf='') => (v == null || isNaN(v)) ? '—' : ((v > 0 ? '+' : '') + Number(v).toFixed(2) + suf);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
+  let inflight = false;
+  let failCount = 0;
+  function setLoading(msg){
+    if(state.data) return;
+    $('sessTxt').textContent = msg;
+  }
   async function loadData(manual){
+    if(inflight) return;
+    inflight = true;
     const refBtn = $('refBtn');
     if(manual) refBtn.classList.add('spin');
+    const t0 = Date.now();
+    const slowTimer = setTimeout(() => setLoading('正在获取实时数据…'), 2500);
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const abortTimer = setTimeout(() => { if(ctl) ctl.abort(); }, 45000);
     try{
-      const url = '/api/cockpit?symbol=' + encodeURIComponent(state.sym) + '&tf=' + encodeURIComponent(state.tf);
-      const r = await fetch(url, {cache: 'no-store'});
+      if(!state.data){
+        $('chartBox').innerHTML = '<div class="empty-box">正在加载实时 K 线与信号…（首次或服务器刚启动时可能需要十几秒）</div>';
+      }
+      const url = '/api/cockpit?symbol=' + encodeURIComponent(state.sym) + '&tf=' + encodeURIComponent(state.tf) + '&_=' + Date.now();
+      const opt = {cache: 'no-store', credentials: 'same-origin'};
+      if(ctl) opt.signal = ctl.signal;
+      const r = await fetch(url, opt);
+      if(r.status === 401) throw new Error('登录已失效（401），请从看板链接重新进入');
       if(!r.ok) throw new Error('HTTP ' + r.status);
-      const d = await r.json();
+      const txt = await r.text();
+      let d;
+      try{ d = JSON.parse(txt); }catch(_){ throw new Error('返回内容不是数据，请刷新重试'); }
+      if(!d || d.ok === false){
+        if(d && (d.events || d.quote_strip)) { state.data = d; }
+        throw new Error((d && d.error) ? d.error : '数据暂不可用');
+      }
       state.data = d;
-      $('errBox').classList.toggle('show', !d.ok && !!d.error);
-      if(!d.ok && d.error) $('errBox').textContent = '数据提示：' + d.error;
-      // Pick default starred or first setup if selection no longer exists
+      failCount = 0;
+      $('errBox').classList.remove('show');
       const setups = d.setups || [];
       if(!setups.some(s => s.num === state.selSetupNum)){
         const best = setups.find(s => s.starred) || setups[0];
@@ -338,10 +362,19 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
       renderAll();
       scheduleNext(d.refresh_hint_sec || 60);
     }catch(e){
-      $('errBox').textContent = '实时数据刷新失败：' + e.message;
+      failCount++;
+      const why = (e && e.name === 'AbortError') ? '请求超时（45 秒）' : ((e && e.message) || '网络错误');
+      $('errBox').textContent = '实时数据加载失败：' + why + '，' + (state.data ? '继续显示上次数据，' : '') + '正在自动重试（第 ' + failCount + ' 次）';
       $('errBox').classList.add('show');
-      scheduleNext(30);
+      if(!state.data){
+        $('sessTxt').textContent = '加载失败';
+        $('chartBox').innerHTML = '<div class="empty-box">实时数据暂未返回，正在自动重试… <button class="btn" id="retryBtn" type="button">立即重试</button></div>';
+        const rb = $('retryBtn'); if(rb) rb.addEventListener('click', () => loadData(true));
+      }
+      scheduleNext(Math.min(30, 5 * failCount));
     }finally{
+      clearTimeout(slowTimer); clearTimeout(abortTimer);
+      inflight = false;
       refBtn.classList.remove('spin');
     }
   }
@@ -359,7 +392,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     if(!d) return;
     // Session pill
     const sp = $('sessPill');
-    sp.className = 'sess-pill ' + (d.phase === 'rth' ? 'sess-rth' : (d.phase === 'premarket' || d.phase === 'postmarket' ? 'sess-pre' : 'sess-closed'));
+    sp.className = 'sess-pill ' + (d.phase === 'rth' ? 'sess-rth' : (d.phase === 'premarket' || d.phase === 'postmarket' || d.phase === 'overnight' ? 'sess-pre' : 'sess-closed'));
     $('sessTxt').textContent = d.phase_label || '休市';
     $('updTxt').textContent = '更新: ' + (d.server_time_bj || '').slice(11,19) + ' 北京 · ' + (d.server_time_et || '').slice(11,16) + ' ET';
 
@@ -378,10 +411,16 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
       const s = el.dataset.sym;
       const it = items[s] || {};
       el.classList.toggle('active', s === state.sym);
-      const cls = it.chg_pct > 0 ? 'up' : (it.chg_pct < 0 ? 'dn' : 'flat');
-      const extTxt = it.ext_last != null ? (it.ext_label + ' ' + fmtPx(it.ext_last, s)) : ('昨收 ' + fmtPx(it.prev_close, s));
-      el.innerHTML = '<div class="qt"><span class="qsym">' + s + '</span><span class="qchg ' + cls + '">' + fmtSign(it.chg_pct, '%') + '</span></div>'
-        + '<div class="qpx">' + fmtPx(it.last, s) + '</div>'
+      const hasExt = it.ext_last != null && it.ext_label;
+      const chg = hasExt && it.ext_chg_pct != null ? it.ext_chg_pct : it.chg_pct;
+      const cls = chg > 0 ? 'up' : (chg < 0 ? 'dn' : 'flat');
+      const px = hasExt ? it.ext_last : it.last;
+      const extTxt = hasExt
+        ? ('收盘 ' + fmtPx(it.last, s) + ' ' + fmtSign(it.chg_pct, '%') + (it.ext_note ? ' · ' + it.ext_note : ''))
+        : ('昨收 ' + fmtPx(it.prev_close, s));
+      const tag = hasExt ? ('<span class="qsym">' + s + ' <small style="color:var(--amber);font-weight:700">' + esc(it.ext_label) + '</small></span>') : ('<span class="qsym">' + s + '</span>');
+      el.innerHTML = '<div class="qt">' + tag + '<span class="qchg ' + cls + '">' + fmtSign(chg, '%') + '</span></div>'
+        + '<div class="qpx">' + fmtPx(px, s) + '</div>'
         + '<div class="qsub"><span>' + esc(extTxt) + '</span><span>' + esc(it.ts_bj || '') + '</span></div>';
     });
     const vx = items.VIX || {};
@@ -764,7 +803,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
   }
 
   function renderEvents(){
-    const evs = (state.data && state.data.events) || [];
+    const evs = (state.data && state.data.events && state.data.events.length) ? state.data.events : STATIC_EVENTS;
     const list = state.calCat === 'all' ? evs : evs.filter(e => e.cat === state.calCat);
     if(!list.length){
       $('evCal').innerHTML = '<div class="empty-box">该分类暂无事件</div>';
@@ -835,6 +874,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
   });
   $('refBtn').addEventListener('click', () => loadData(true));
 
+  renderEvents();
   loadData(true);
 })();
 </script>

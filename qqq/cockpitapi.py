@@ -8,6 +8,8 @@ Never places orders or exposes credentials.
 from __future__ import annotations
 
 import math
+import threading
+import json
 import time
 from datetime import date, datetime, time as dtime, timedelta
 from zoneinfo import ZoneInfo
@@ -183,7 +185,7 @@ def _market_phase(now_et: datetime) -> tuple[str, str, bool]:
         return "rth", "盘中", True
     if close_t <= t < dtime(20, 0):
         return "postmarket", "盘后", True
-    return "closed", "休市", False
+    return "overnight", "夜盘", True
 
 
 def _fmt_bj_hm(sess_iso: str, hm_et: str) -> str:
@@ -222,14 +224,48 @@ def _extract_ext_quote(q: dict | None, phase: str):
     return None, None, None
 
 
+def _full_quote(lb: str):
+    try:
+        return R5._quote_full(lb)
+    except Exception:
+        return R5._quote(lb)
+
+
+def _overnight_px(sym: str):
+    """Overnight (夜盘) price for QQQ/SPY; SPX has no overnight quote, so scale SPY's
+    overnight move onto the SPX close (labeled)."""
+    try:
+        if sym in ("QQQ", "SPY"):
+            ov = R5._overnight_info(sym)
+            return (ov or {}).get("px"), None, ov
+        if sym == "SPX":
+            ov = R5._overnight_info("SPY")
+            if not ov or ov.get("px") is None:
+                return None, None, None
+            spy_q = _full_quote("SPY.US") or {}
+            spx_q = _full_quote(".SPX.US") or {}
+            spy_last = float(spy_q.get("last"))
+            spx_last = float(spx_q.get("last"))
+            return float(ov["px"]) / spy_last * spx_last, "SPY换算", ov
+    except Exception:
+        return None, None, None
+    return None, None, None
+
+
 def _quote_strip(p5_map: dict, now_et: datetime) -> dict:
     phase, phase_label, is_active = _market_phase(now_et)
 
     def build():
+        from concurrent.futures import ThreadPoolExecutor
+        lbs = {"QQQ": "QQQ.US", "SPY": "SPY.US", "SPX": ".SPX.US", "VIX": ".VIX.US"}
+        with ThreadPoolExecutor(4) as ex:
+            futs = {k: ex.submit(_full_quote, v) for k, v in lbs.items()}
+            quotes = {k: _safe(f) for k, f in futs.items()}
+            ov_f = {k: ex.submit(_overnight_px, k) for k in ("QQQ", "SPY", "SPX")} if phase == "overnight" else {}
+            ovs = {k: (_safe(f) or (None, None, None)) for k, f in ov_f.items()}
         items = {}
         for sym in ("QQQ", "SPY", "SPX", "VIX"):
-            lb = ".VIX.US" if sym == "VIX" else R5.SYMS[sym]
-            q = R5._quote(lb)
+            q = quotes.get(sym)
             p5 = p5_map.get(sym) if sym != "VIX" else None
             last = _f((q or {}).get("last"), 2)
             prev = _f((q or {}).get("prev_close"), 2)
@@ -243,8 +279,16 @@ def _quote_strip(p5_map: dict, now_et: datetime) -> dict:
             elif (q or {}).get("change_percentage") is not None:
                 chg_pct = _f(q.get("change_percentage"), 2)
 
-            ext_px, ext_lab, ext_ts = _extract_ext_quote(q, phase)
-            ext_chg = round((ext_px / prev - 1.0) * 100.0, 2) if (ext_px is not None and prev) else None
+            ext_px, ext_lab, ext_ts = _extract_ext_quote(q, "premarket" if phase == "premarket" else "post")
+            ext_note = None
+            if phase == "overnight" and sym in ovs:
+                opx, note, ov = ovs[sym]
+                if opx is not None:
+                    ext_px, ext_lab, ext_note = _f(opx, 2), "夜盘", note
+                    ext_ts = None
+            # extended price change vs the regular-session close
+            base = last if last is not None else prev
+            ext_chg = round((ext_px / base - 1.0) * 100.0, 2) if (ext_px is not None and base) else None
 
             qts = R5._quote_ts(q)
             asof_dt = ext_ts or qts or now_et
@@ -255,6 +299,7 @@ def _quote_strip(p5_map: dict, now_et: datetime) -> dict:
                 "chg_pct": chg_pct,
                 "ext_last": ext_px,
                 "ext_label": ext_lab,
+                "ext_note": ext_note,
                 "ext_chg_pct": ext_chg,
                 "ts_et": asof_dt.astimezone(ET).strftime("%m/%d %H:%M"),
                 "ts_bj": asof_dt.astimezone(BJ).strftime("%m/%d %H:%M"),
@@ -266,8 +311,15 @@ def _quote_strip(p5_map: dict, now_et: datetime) -> dict:
             "items": items,
         }
 
-    ttl = 6 if is_active else 30
-    return R5._cached(("cockpit_strip", int(time.time() // ttl)), ttl, build, stale_ok=True)
+    ttl = 8 if is_active else 30
+    return R5._cached(("cockpit_strip", phase, int(time.time() // ttl)), ttl, build, stale_ok=True)
+
+
+def _safe(fut, timeout=25):
+    try:
+        return fut.result(timeout=timeout)
+    except Exception:
+        return None
 
 
 def _fetch_higher_tf(sym: str, tf: str, is_active: bool) -> list[dict]:
@@ -659,7 +711,110 @@ def _events_for_today(now_bj: datetime) -> list[dict]:
     return out
 
 
+import copy as _copy
+import os as _os
+
+SNAP_DIR = _os.environ.get("COCKPIT_SNAP_DIR", "/tmp/cockpit_snap")
+_snap = {}            # (sym, tf) -> (built_at, payload)
+_snap_lk = threading.Lock()
+_refreshing = set()
+FRESH_ACTIVE = 10
+FRESH_IDLE = 45
+
+
+def _snap_path(sym, tf):
+    return _os.path.join(SNAP_DIR, f"{sym}_{tf}.json")
+
+
+def _load_disk(sym, tf):
+    try:
+        with open(_snap_path(sym, tf), encoding="utf-8") as fh:
+            d = json.load(fh)
+        return float(d.get("_built_at") or 0), d["payload"]
+    except Exception:
+        return None
+
+
+def _save_disk(sym, tf, built_at, pl):
+    try:
+        _os.makedirs(SNAP_DIR, exist_ok=True)
+        tmp = _snap_path(sym, tf) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"_built_at": built_at, "payload": pl}, fh, ensure_ascii=False, default=str)
+        _os.replace(tmp, _snap_path(sym, tf))
+    except Exception:
+        pass
+
+
+def _store(sym, tf, pl):
+    if not pl or not pl.get("ok"):
+        return
+    now = time.time()
+    with _snap_lk:
+        _snap[(sym, tf)] = (now, pl)
+    _save_disk(sym, tf, now, pl)
+
+
+def _refresh_bg(sym, tf):
+    key = (sym, tf)
+    with _snap_lk:
+        if key in _refreshing:
+            return
+        _refreshing.add(key)
+    def run():
+        try:
+            _store(sym, tf, _build_payload(sym, tf))
+        except Exception as e:
+            print("cockpit refresh failed:", sym, tf, repr(e)[:160], flush=True)
+        finally:
+            with _snap_lk:
+                _refreshing.discard(key)
+    threading.Thread(target=run, daemon=True, name=f"cockpit-{sym}-{tf}").start()
+
+
 def payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
+    """Fast path: return the latest snapshot immediately and refresh it in the
+    background when older than FRESH_*. Only a cold key (no memory/disk snapshot)
+    builds synchronously."""
+    t0 = time.time()
+    sym = R5._norm(symbol) or "QQQ"
+    tf_norm = TF_MAP.get((tf or "5m").strip().lower(), "5m")
+    key = (sym, tf_norm)
+    with _snap_lk:
+        hit = _snap.get(key)
+    if hit is None:
+        disk = _load_disk(sym, tf_norm)
+        if disk:
+            with _snap_lk:
+                _snap.setdefault(key, disk)
+                hit = _snap.get(key)
+    if hit is None:
+        pl = _build_payload(sym, tf_norm)
+        _store(sym, tf_norm, pl)
+        out = dict(pl)
+        out["snapshot"] = False
+        out["serve_ms"] = int((time.time() - t0) * 1000)
+        return out
+    built_at, pl = hit
+    age = time.time() - built_at
+    fresh = FRESH_ACTIVE if pl.get("is_active") else FRESH_IDLE
+    refreshing = age > fresh
+    if refreshing:
+        _refresh_bg(sym, tf_norm)
+    out = _copy.deepcopy(pl)
+    now_et = datetime.now(ET)
+    phase, phase_label, is_active = _market_phase(now_et)
+    out.update(phase=phase, phase_label=phase_label, is_active=is_active,
+               server_time_bj=now_et.astimezone(BJ).strftime("%Y-%m-%d %H:%M:%S"),
+               server_time_et=now_et.strftime("%Y-%m-%d %H:%M:%S"),
+               snapshot=True, snapshot_age_s=int(age), refreshing=refreshing,
+               serve_ms=int((time.time() - t0) * 1000))
+    out["events"] = _events_for_today(now_et.astimezone(BJ))
+    return out
+
+
+def _build_payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
+    from concurrent.futures import ThreadPoolExecutor
     t0 = time.time()
     sym = R5._norm(symbol) or "QQQ"
     tf_norm = TF_MAP.get((tf or "5m").strip().lower(), "5m")
@@ -667,21 +822,21 @@ def payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
     now_bj = now_et.astimezone(BJ)
     phase, phase_label, is_active = _market_phase(now_et)
 
-    # Fetch 5m payloads for active symbol (and cached peers for strip)
-    p5_map = {}
-    for s in SYMS:
+    # Only the selected symbol's 5m signal payload is needed (the quote strip uses quotes).
+    with ThreadPoolExecutor(4) as ex:
+        f5 = ex.submit(R5.payload, sym)
+        f15 = ex.submit(_fetch_higher_tf, sym, "15m", is_active)
+        f1h = ex.submit(_fetch_higher_tf, sym, "1h", is_active)
+        fs = ex.submit(_quote_strip, {}, now_et)
         try:
-            p5_map[s] = R5.payload(s)
+            p5 = f5.result(timeout=60)
         except Exception as e:
-            p5_map[s] = {"ok": False, "error": str(e)[:160], "symbol": s}
-
-    p5 = p5_map.get(sym) or {"ok": False, "error": "数据加载失败"}
-    strip = _quote_strip(p5_map, now_et)
+            p5 = {"ok": False, "error": str(e)[:160], "symbol": sym}
+        bars_15m = _safe(f15, 45) or []
+        bars_1h = _safe(f1h, 45) or []
+        strip = _safe(fs, 45) or {"phase": phase, "phase_label": phase_label, "is_active": is_active, "items": {}}
 
     bars_5m = _format_5m_bars(p5) if p5.get("ok") else []
-    bars_15m = _fetch_higher_tf(sym, "15m", is_active)
-    bars_1h = _fetch_higher_tf(sym, "1h", is_active)
-
     active_bars = bars_5m if tf_norm == "5m" else (bars_15m if tf_norm == "15m" else bars_1h)
     tf_res = {
         "5m": _tf_summary("5m", bars_5m),
@@ -696,6 +851,12 @@ def payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
     proxy_note = p5.get("proxy_note") or ""
     if sym == "SPX" and not proxy_note and p5.get("mode") == "session":
         proxy_note = "SPX 5m/15m/1h 为长桥 .SPX.US 指数实时数据（盘前无指数报价时自动按 SPY 昨收比例换算并标注）。"
+
+    data_bj = None
+    try:
+        data_bj = datetime.fromtimestamp(time.time(), BJ).strftime("%m/%d %H:%M:%S")
+    except Exception:
+        pass
 
     return {
         "ok": bool(p5.get("ok")),
@@ -730,6 +891,34 @@ def payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
         "asof_bj": p5.get("asof_bj") or now_bj.strftime("%H:%M"),
         "server_time_bj": now_bj.strftime("%Y-%m-%d %H:%M:%S"),
         "server_time_et": now_et.strftime("%Y-%m-%d %H:%M:%S"),
+        "built_bj": data_bj,
         "refresh_hint_sec": 15 if is_active else 60,
         "build_ms": int((time.time() - t0) * 1000),
     }
+
+
+_warm_started = False
+
+
+def start_background():
+    """Keep snapshots for all symbols/timeframes warm so /cockpit opens instantly."""
+    global _warm_started
+    with _snap_lk:
+        if _warm_started:
+            return
+        _warm_started = True
+    def loop():
+        while True:
+            _, _, active = _market_phase(datetime.now(ET))
+            for sym in SYMS:
+                for tf in ("5m", "15m", "1h"):
+                    try:
+                        _store(sym, tf, _build_payload(sym, tf))
+                    except Exception as e:
+                        print("cockpit warm failed:", sym, tf, repr(e)[:160], flush=True)
+                    time.sleep(1.5)
+            time.sleep(20 if active else 90)
+    threading.Thread(target=loop, daemon=True, name="cockpit-warm").start()
+
+
+start_background()

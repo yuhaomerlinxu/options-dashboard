@@ -412,6 +412,10 @@ def start():
         import recap5api  # starts the /live5 background refresh thread
     except Exception as e:
         print('live5 refresh start failed:',repr(e),flush=True)
+    try:
+        import cockpitapi  # starts the /cockpit snapshot warm-up thread
+    except Exception as e:
+        print('cockpit warm start failed:',repr(e),flush=True)
     radar.start()  # radar scheduler thread (was radar_run.sh)
     try:
         import echoapi; echoapi.prewarm()
