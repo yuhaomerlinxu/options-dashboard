@@ -415,13 +415,15 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
       const chg = hasExt && it.ext_chg_pct != null ? it.ext_chg_pct : it.chg_pct;
       const cls = chg > 0 ? 'up' : (chg < 0 ? 'dn' : 'flat');
       const px = hasExt ? it.ext_last : it.last;
-      const extTxt = hasExt
-        ? ('收盘 ' + fmtPx(it.last, s) + ' ' + fmtSign(it.chg_pct, '%') + (it.ext_note ? ' · ' + it.ext_note : ''))
-        : ('昨收 ' + fmtPx(it.prev_close, s));
+      const base = hasExt ? it.last : it.prev_close;
+      const amt = (px != null && base != null) ? (Number(px) - Number(base)) : null;
+      const amtTxt = amt == null ? '' : ((amt > 0 ? '+' : '') + (s === 'SPX' ? amt.toFixed(1) : amt.toFixed(2)) + ' ');
+      const baseLab = hasExt ? '基准 收盘 ' : '基准 昨收 ';
+      const subTxt = baseLab + fmtPx(base, s) + (it.ext_note && hasExt ? ' · ' + it.ext_note : '');
       const tag = hasExt ? ('<span class="qsym">' + s + ' <small style="color:var(--amber);font-weight:700">' + esc(it.ext_label) + '</small></span>') : ('<span class="qsym">' + s + '</span>');
-      el.innerHTML = '<div class="qt">' + tag + '<span class="qchg ' + cls + '">' + fmtSign(chg, '%') + '</span></div>'
+      el.innerHTML = '<div class="qt">' + tag + '<span class="qchg ' + cls + '">' + esc(amtTxt) + fmtSign(chg, '%') + '</span></div>'
         + '<div class="qpx">' + fmtPx(px, s) + '</div>'
-        + '<div class="qsub"><span>' + esc(extTxt) + '</span><span>' + esc(it.ts_bj || '') + '</span></div>';
+        + '<div class="qsub"><span>' + esc(subTxt) + '</span><span>' + esc(it.ts_bj || '') + '</span></div>';
     });
     const vx = items.VIX || {};
     const vcls = vx.chg_pct > 0 ? 'dn' : (vx.chg_pct < 0 ? 'up' : 'flat');
