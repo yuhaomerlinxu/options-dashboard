@@ -286,6 +286,21 @@ def _quote_strip(p5_map: dict, now_et: datetime) -> dict:
                 if opx is not None:
                     ext_px, ext_lab, ext_note = _f(opx, 2), "夜盘", note
                     ext_ts = None
+            if sym == "SPX" and ext_px is None and phase in ("premarket", "postmarket"):
+                try:
+                    sq = quotes.get("SPY") or {}
+                    sub = sq.get("pre_market" if phase == "premarket" else "post_market")
+                    spy_last = float(sq.get("last"))
+                    if isinstance(sub, dict) and sub.get("last") is not None and last:
+                        sts = datetime.fromisoformat(str(sub.get("timestamp")).replace("Z", "+00:00")).astimezone(ET)
+                        fresh = sts.date() >= now_et.date() or (phase == "postmarket" and sts.date() >= now_et.date())
+                        if fresh:
+                            ext_px = _f(float(sub["last"]) / spy_last * last, 2)
+                            ext_lab = "盘前" if phase == "premarket" else "盘后"
+                            ext_note = "SPY换算"
+                            ext_ts = sts
+                except Exception:
+                    pass
             # extended price change vs the regular-session close
             base = last if last is not None else prev
             ext_chg = round((ext_px / base - 1.0) * 100.0, 2) if (ext_px is not None and base) else None
@@ -711,6 +726,195 @@ def _events_for_today(now_bj: datetime) -> list[dict]:
     return out
 
 
+
+# ---------------------------------------------------------------------------
+# Continuous chart series across sessions (regular + 盘后 + 夜盘 + 盘前).
+# Fixes the premarket / early-session chart that showed only 1-3 candles.
+# Display only: signal detection (recap_v1_lib) is untouched.
+# ---------------------------------------------------------------------------
+_SESS_ZH = {"Intraday": "正盘", "Post": "盘后", "Overnight": "夜盘", "Pre": "盘前"}
+TARGET_BARS = {"5m": 90, "15m": 72, "1h": 60}
+MIN_BARS = 50
+
+
+def _rows_for_day(lb, day, period):
+    def fn():
+        raw = R5._cli_json(["kline", "history", lb, "--period", period, "--start", day.isoformat(),
+                            "--end", day.isoformat(), "--session", "all"], 40) or []
+        out = []
+        for b in raw:
+            try:
+                ts = datetime.fromisoformat(str(b.get("time") or b.get("timestamp")).replace("Z", "+00:00")).astimezone(ET)
+                out.append({"ts": ts, "o": float(b["open"]), "h": float(b["high"]), "l": float(b["low"]),
+                            "c": float(b["close"]), "sess": str(b.get("session") or "Intraday")})
+            except Exception:
+                continue
+        out.sort(key=lambda x: x["ts"])
+        return out
+    today = datetime.now(ET).date()
+    ttl = 20 if day >= today else 6 * 3600
+    try:
+        return R5._cached(("cockpit_cont", lb, period, day.isoformat()), ttl, fn, stale_ok=True)
+    except Exception:
+        return []
+
+
+def _agg_hourly(rows):
+    out, cur, key0 = [], None, None
+    for r in rows:
+        key = (r["ts"].replace(minute=0), r["sess"])
+        if key != key0:
+            cur = dict(r); cur["ts"] = r["ts"].replace(minute=0)
+            out.append(cur); key0 = key
+        else:
+            cur["h"] = max(cur["h"], r["h"]); cur["l"] = min(cur["l"], r["l"]); cur["c"] = r["c"]
+    return out
+
+
+def _continuous_raw(sym, tf, now_et):
+    """All bars (regular + extended) for sym/tf up to now_et, oldest first, with warmup."""
+    today = now_et.date()
+    days = []
+    d = today
+    span = 6 if tf == "5m" else (9 if tf == "15m" else 22)
+    while len(days) < span:
+        days.append(d)
+        d = d - timedelta(days=1)
+    days.reverse()
+    src = "SPY.US" if sym == "SPX" else R5.SYMS[sym]
+    ratio = 1.0
+    if sym == "SPX":
+        try:
+            spy_last = float((R5._quote("SPY.US") or {}).get("last"))
+            spx_last = float((R5._quote(".SPX.US") or {}).get("last"))
+            ratio = spx_last / spy_last
+        except Exception:
+            ratio = None
+    rows = []
+    if tf == "1h":
+        reg = []
+        for dd in days:
+            reg.extend([r for r in _rows_for_day(R5.SYMS[sym], dd, "60m") if r["sess"] == "Intraday"])
+        ext = []
+        for dd in days:
+            ext.extend([r for r in _rows_for_day(src, dd, "5m") if r["sess"] != "Intraday"])
+        ext = _agg_hourly(ext)
+        rows = reg + ext
+    else:
+        period = "5m" if tf == "5m" else "15m"
+        for dd in days:
+            rows.extend(_rows_for_day(R5.SYMS[sym], dd, period))
+        if sym == "SPX":
+            rows = [r for r in rows if r["sess"] == "Intraday"]
+            for dd in days:
+                rows.extend([r for r in _rows_for_day(src, dd, period) if r["sess"] != "Intraday"])
+    out = []
+    for r in rows:
+        if r["ts"] > now_et:
+            continue
+        x = dict(r)
+        if sym == "SPX" and r["sess"] != "Intraday":
+            if ratio is None:
+                continue
+            for k in ("o", "h", "l", "c"):
+                x[k] = r[k] * ratio
+            x["proxy"] = True
+        out.append(x)
+    out.sort(key=lambda x: (x["ts"], 0 if x["sess"] == "Intraday" else 1))
+    # de-duplicate identical timestamps
+    ded, seen = [], set()
+    for x in out:
+        key = x["ts"]
+        if key in seen:
+            continue
+        seen.add(key)
+        ded.append(x)
+    return ded, (ratio if sym == "SPX" else None)
+
+
+def _continuous_chart(sym, tf, base_bars, session_iso, mode, now_et):
+    """Return (bars, boundaries, note) for display. base_bars is the existing chart
+    (today's regular session for 5m)."""
+    raw, ratio = _continuous_raw(sym, tf, now_et)
+    if len(raw) < 2:
+        return None, [], None
+    step = 60 if tf == "1h" else (15 if tf == "15m" else 5)
+    keep = TARGET_BARS[tf]
+    closes = [x["c"] for x in raw]; highs = [x["h"] for x in raw]; lows = [x["l"] for x in raw]
+    emas = R.compute_ema(closes)
+    rsi = R._rsi_wilder(closes, 14)
+    dif, dea, hist = R._macd(closes)
+    sk, sd = R5._slowkd(highs, lows, closes)
+    start = max(0, len(raw) - keep)
+    # 5m regular session: keep the existing base bars (exact same detection-session values)
+    base_by_ts = {}
+    if tf == "5m" and base_bars and mode != "premarket" and session_iso:
+        sd_ = date.fromisoformat(session_iso)
+        for b in base_bars:
+            try:
+                hh, mm = [int(v) for v in str(b.get("hm"))[:5].split(":")]
+                base_by_ts[datetime.combine(sd_, dtime(hh, mm), tzinfo=ET)] = b
+            except Exception:
+                pass
+    # make sure the window starts at a session boundary when possible (nicer labels)
+    out = []
+    prev = raw[start - 1] if start > 0 else None
+    boundaries = []
+    for j, i in enumerate(range(start, len(raw))):
+        x = raw[i]
+        ts = x["ts"]
+        seg = _SESS_ZH.get(x["sess"], x["sess"])
+        b = {
+            "n": j + 1,
+            "hm": ts.strftime("%H:%M") if tf == "5m" else ts.strftime("%m/%d %H:%M"),
+            "et": ts.strftime("%m/%d %H:%M"),
+            "bj": ts.astimezone(BJ).strftime("%m/%d %H:%M"),
+            "o": _f(x["o"], 4), "h": _f(x["h"], 4), "l": _f(x["l"], 4), "c": _f(x["c"], 4),
+            "ema": _f(emas[i], 4),
+            "rsi": _f(rsi[i], 2),
+            "dif": _f(dif[i], 4), "dea": _f(dea[i], 4), "hist": _f(hist[i], 4),
+            "sk": _f(sk[i], 2), "sd": _f(sd[i], 2),
+            "forming": now_et < ts + timedelta(minutes=step),
+            "seg": seg,
+            "seg_date": ts.strftime("%m/%d"),
+        }
+        if x["sess"] != "Intraday":
+            b["ext"] = True
+        if x.get("proxy"):
+            b["proxy"] = True
+        bb = base_by_ts.get(ts)
+        if bb:
+            for k in ("o", "h", "l", "c"):
+                if bb.get(k) is not None:
+                    b[k] = bb[k]
+            b["base_n"] = bb.get("n")
+        if prev is None or prev["sess"] != x["sess"] or (x["sess"] == "Intraday" and prev["ts"].date() != ts.date()):
+            lab = seg
+            if x["sess"] == "Intraday":
+                lab = ts.strftime("%m/%d") + " 正盘"
+            elif prev is not None and prev["ts"].astimezone(ET).date() != ts.date() and x["sess"] == "Overnight":
+                lab = "夜盘"
+            b["boundary"] = lab
+            if j > 0:
+                boundaries.append({"idx": j, "label": lab})
+        out.append(b)
+        prev = x
+    note = None
+    if sym == "SPX" and any(b.get("proxy") for b in out):
+        note = "SPX 延长时段（盘后/夜盘/盘前）无指数 K 线，图中这些时段为 SPY 同时段 K 线按收盘比例换算" + ("（SPY×%.4f）" % ratio if ratio else "") + "，仅供参考"
+    return out, boundaries, note
+
+def _needs_extended_tail(cb, bl, phase):
+    """Outside the regular session the plain chart stops at the last regular close;
+    use the continuous series when it reaches newer extended-hours bars."""
+    if phase == "rth" or not cb:
+        return False
+    if not bl:
+        return True
+    last_c = cb[-1].get("et") or ""
+    return bool(cb[-1].get("ext"))
+
+
 import copy as _copy
 import os as _os
 
@@ -837,14 +1041,56 @@ def _build_payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
         strip = _safe(fs, 45) or {"phase": phase, "phase_label": phase_label, "is_active": is_active, "items": {}}
 
     bars_5m = _format_5m_bars(p5) if p5.get("ok") else []
-    active_bars = bars_5m if tf_norm == "5m" else (bars_15m if tf_norm == "15m" else bars_1h)
+    chart_meta = {}
+    mode5 = p5.get("mode")
+    sess_iso = p5.get("session")
+    cont = {}
+    for tfk, bl in (("5m", bars_5m), ("15m", bars_15m), ("1h", bars_1h)):
+        try:
+            cb, bnd, cnote = _continuous_chart(sym, tfk, bl, sess_iso, mode5, now_et)
+        except Exception as e:
+            print("cockpit continuous failed:", sym, tfk, repr(e)[:160], flush=True)
+            cb, bnd, cnote = None, [], None
+        if cb and (len(bl) < MIN_BARS or _needs_extended_tail(cb, bl, phase)):
+            cont[tfk] = (cb, bnd, cnote)
+    # 5m: remap signal / box indices onto the continuous chart
+    if "5m" in cont:
+        cb = cont["5m"][0]
+        m = {b["base_n"]: b["n"] for b in cb if b.get("base_n") is not None}
+        chart_meta["map5"] = m
+    bars_5m_chart = cont["5m"][0] if "5m" in cont else bars_5m
+    bars_15m_chart = cont["15m"][0] if "15m" in cont else bars_15m
+    bars_1h_chart = cont["1h"][0] if "1h" in cont else bars_1h
+    active_bars = bars_5m_chart if tf_norm == "5m" else (bars_15m_chart if tf_norm == "15m" else bars_1h_chart)
+    active_bounds = cont[tf_norm][1] if tf_norm in cont else []
+    chart_note = cont[tf_norm][2] if tf_norm in cont else None
     tf_res = {
-        "5m": _tf_summary("5m", bars_5m),
-        "15m": _tf_summary("15m", bars_15m),
-        "1h": _tf_summary("1h", bars_1h),
+        "5m": _tf_summary("5m", bars_5m_chart),
+        "15m": _tf_summary("15m", bars_15m_chart),
+        "1h": _tf_summary("1h", bars_1h_chart),
     }
 
     visible_setups = _filter_visible_setups(p5) if p5.get("ok") else []
+    box_out = p5.get("box")
+    if "map5" in chart_meta:
+        m = chart_meta["map5"]
+        remapped = []
+        for sx in visible_setups:
+            sx = dict(sx)
+            ok_map = True
+            for k in ("signal_n", "entry_n", "exit_n"):
+                if sx.get(k) is not None:
+                    if sx[k] in m:
+                        sx[k] = m[sx[k]]
+                    else:
+                        ok_map = False
+            if ok_map:
+                remapped.append(sx)
+        visible_setups = remapped
+        if box_out and box_out.get("start_n") in m and box_out.get("end_n") in m:
+            box_out = dict(box_out, start_n=m[box_out["start_n"]], end_n=m[box_out["end_n"]])
+        elif box_out:
+            box_out = None
     vix_item = (strip.get("items") or {}).get("VIX")
     scenarios = _build_scenarios(sym, p5, bars_5m, tf_res, vix_item, visible_setups)
 
@@ -879,7 +1125,7 @@ def _build_payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
         "chg_pct": _f(p5.get("chg_pct"), 2),
         "gap_txt": p5.get("gap_txt") or "",
         "subtitle": p5.get("subtitle") or "",
-        "box": p5.get("box"),
+        "box": box_out,
         "quote_strip": strip,
         "bars": active_bars,
         "tf_resonance": tf_res,
@@ -893,6 +1139,9 @@ def _build_payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
         "server_time_et": now_et.strftime("%Y-%m-%d %H:%M:%S"),
         "built_bj": data_bj,
         "refresh_hint_sec": 15 if is_active else 60,
+        "boundaries": active_bounds,
+        "chart_note": chart_note,
+        "continuous": tf_norm in cont,
         "build_ms": int((time.time() - t0) * 1000),
     }
 
@@ -921,4 +1170,5 @@ def start_background():
     threading.Thread(target=loop, daemon=True, name="cockpit-warm").start()
 
 
-start_background()
+if _os.environ.get('COCKPIT_NO_BG') != '1':
+    start_background()

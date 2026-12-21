@@ -231,6 +231,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 
         <div class="hud" id="hudBar">触碰或悬停 K 线查看实时数据...</div>
         <div class="chart-box" id="chartBox"></div>
+        <div id="chartNote" style="display:none;font-size:11px;color:#94a3b8;padding:4px 8px 0;line-height:1.4"></div>
       </div>
 
       <!-- Multi-TF Resonance -->
@@ -436,17 +437,40 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     $('chartSession').textContent = (d.session ? ('交易日 ' + d.session) : '') + (d.gap_txt ? (' · ' + d.gap_txt) : '');
     document.querySelectorAll('[data-tf]').forEach(b => b.classList.toggle('on', b.dataset.tf === state.tf));
 
-    renderChart();
-    renderResonance();
-    renderSignals();
-    renderScenarios();
-    renderEvents();
+    const fns = {renderChart: renderChart, renderResonance: renderResonance, renderSignals: renderSignals, renderScenarios: renderScenarios, renderEvents: renderEvents};
+    ['renderChart','renderResonance','renderSignals','renderScenarios','renderEvents'].forEach(fn => {
+      try{ fns[fn](); }
+      catch(err){
+        if(fn === 'renderChart') $('chartBox').innerHTML = '<div class="empty-box">图表绘制出错，正在自动刷新重试…</div>';
+        try{ console.warn(fn, err); }catch(_){}
+      }
+    });
+  }
+  function _noteEl(d){
+    try{
+      const el = $('chartNote'); if(!el) return;
+      const parts = [];
+      if(d && d.chart_note) parts.push(d.chart_note);
+      const bs = (d && d.bars) || [];
+      if(d && d.continuous && bs.length){
+        parts.push('图中为跨时段连续 K 线（' + (bs[0].et || '') + ' ET → ' + (bs[bs.length-1].et || '') + ' ET），竖虚线为时段分界');
+      }
+      el.textContent = parts.join(' · ');
+      el.style.display = parts.length ? 'block' : 'none';
+    }catch(_){}
   }
 
   function renderChart(){
     const d = state.data;
-    const bars = (d && d.bars) || [];
+    const _num = v => v != null && v !== '' && isFinite(Number(v));
+    const bars = ((d && d.bars) || []).filter(b => b && _num(b.o) && _num(b.h) && _num(b.l) && _num(b.c))
+      .map(b => Object.assign({}, b, {o: Number(b.o), h: Number(b.h), l: Number(b.l), c: Number(b.c),
+                  ema: _num(b.ema) ? Number(b.ema) : null, rsi: _num(b.rsi) ? Number(b.rsi) : null,
+                  dif: _num(b.dif) ? Number(b.dif) : null, dea: _num(b.dea) ? Number(b.dea) : null,
+                  hist: _num(b.hist) ? Number(b.hist) : null, sk: _num(b.sk) ? Number(b.sk) : null,
+                  sd: _num(b.sd) ? Number(b.sd) : null}));
     const boxEl = $('chartBox');
+    _noteEl(d);
     if(!bars.length){
       boxEl.innerHTML = '<div class="empty-box">当前周期暂无 K 线数据</div>';
       $('hudBar').textContent = '暂无 K 线数据';
@@ -460,9 +484,12 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     const totalH = oscBot + 24;
 
     const n = bars.length;
-    const step = plotW / Math.max(n, 1);
+    // Guard: never let a handful of bars stretch across the whole width.
+    const MAX_STEP = plotW / 60;
+    const step = Math.min(plotW / Math.max(n, 1), MAX_STEP);
+    const xOff = plotW - step * n;
     const cw = Math.max(2.5, Math.min(10, step * 0.64));
-    const xOf = i => padL + (i + 0.5) * step;
+    const xOf = i => padL + xOff + (i + 0.5) * step;
 
     // Selected setup (only projected on 5m)
     const setups = state.tf === '5m' ? (d.setups || []) : [];
@@ -549,6 +576,21 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
         svg += '<line x1="' + startX.toFixed(1) + '" y1="' + yl.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yl.toFixed(1) + '" stroke="' + lv.col + '" stroke-dasharray="5,3" stroke-width="1.2" opacity="0.9"/>';
         svg += '<rect x="' + (W - padR + 2) + '" y="' + (yl - 7).toFixed(1) + '" width="60" height="14" rx="3" fill="' + lv.col + '" opacity="0.92"/>';
         svg += '<text x="' + (W - padR + 5) + '" y="' + (yl + 3).toFixed(1) + '" fill="#060a12" font-size="9" font-weight="700" font-family="monospace">' + lv.lab + ' ' + fmtPx(lv.v) + '</text>';
+      }
+    }
+
+    // Session boundaries (vertical dashed lines + labels)
+    const bounds = (d && Array.isArray(d.boundaries)) ? d.boundaries : [];
+    let lastLabX = -1e9;
+    for(const bd of bounds){
+      if(!bd || !_num(bd.idx)) continue;
+      const bi = Number(bd.idx);
+      if(bi <= 0 || bi >= n) continue;
+      const bx = xOf(bi) - step * 0.5;
+      svg += '<line x1="' + bx.toFixed(1) + '" y1="' + mainTop + '" x2="' + bx.toFixed(1) + '" y2="' + oscBot + '" stroke="#7c8aa5" stroke-dasharray="3,4" stroke-width="1" opacity="0.75"/>';
+      if(bx - lastLabX >= 46){
+        svg += '<text x="' + (bx + 3).toFixed(1) + '" y="' + (mainTop - 6) + '" fill="#cbd5e1" font-size="9.5" font-weight="700">' + esc(bd.label || '') + '</text>';
+        lastLabX = bx;
       }
     }
 
@@ -674,7 +716,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     function onPtr(clientX){
       const rect = svgEl.getBoundingClientRect();
       const vx = (clientX - rect.left) / rect.width * W;
-      const idx = Math.max(0, Math.min(n - 1, Math.floor((vx - padL) / step)));
+      const idx = Math.max(0, Math.min(n - 1, Math.floor((vx - padL - xOff) / step)));
       state.hoverIdx = idx;
       const x = xOf(idx);
       chX.setAttribute('x1', x.toFixed(1));
