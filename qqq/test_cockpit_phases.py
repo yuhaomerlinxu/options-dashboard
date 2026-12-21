@@ -228,6 +228,18 @@ def main():
                 for k in ("ema", "rsi", "dif", "dea", "hist", "sk", "sd"):
                     if last.get(k) is None:
                         errs.append(f"last bar {k} missing")
+                # Bollinger Bands BOLL(20,2)
+                nobb = [b for b in bars if b.get("bb_up") is None or b.get("bb_mid") is None or b.get("bb_dn") is None]
+                if nobb:
+                    errs.append(f"{len(nobb)} bars missing bb_up/bb_mid/bb_dn")
+                for b in bars:
+                    u, m_, l_ = b.get("bb_up"), b.get("bb_mid"), b.get("bb_dn")
+                    if None in (u, m_, l_):
+                        continue
+                    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (u, m_, l_)):
+                        errs.append("BOLL NaN/Inf"); break
+                    if not (u >= m_ >= l_):
+                        errs.append(f"BOLL order violated {u} {m_} {l_}"); break
                 for bd in d.get("boundaries") or []:
                     if not (0 < bd.get("idx", 0) < len(bars)):
                         errs.append(f"boundary idx out of range {bd}")

@@ -385,6 +385,7 @@ def _fetch_higher_tf(sym: str, tf: str, is_active: bool) -> list[dict]:
         rsi = R._rsi_wilder(closes, 14)
         dif, dea, hist = R._macd(closes)
         sk, sd = R5._slowkd(highs, lows, closes)
+        bb_up, bb_mid, bb_dn = _bollinger(closes)
 
         out = []
         keep_n = 68 if tf == "15m" else 56
@@ -409,6 +410,7 @@ def _fetch_higher_tf(sym: str, tf: str, is_active: bool) -> list[dict]:
                 "hist": _f(hist[i], 4),
                 "sk": _f(sk[i], 2),
                 "sd": _f(sd[i], 2),
+                "bb_up": _f(bb_up[i], 4), "bb_mid": _f(bb_mid[i], 4), "bb_dn": _f(bb_dn[i], 4),
                 "forming": False,
             })
         return out
@@ -732,6 +734,32 @@ def _events_for_today(now_bj: datetime) -> list[dict]:
 # Fixes the premarket / early-session chart that showed only 1-3 candles.
 # Display only: signal detection (recap_v1_lib) is untouched.
 # ---------------------------------------------------------------------------
+def _bollinger(closes, n=20, k=2.0):
+    """Standard BOLL(20, 2): middle = SMA(n), bands = middle +/- k * population stdev."""
+    up, mid, dn = [None] * len(closes), [None] * len(closes), [None] * len(closes)
+    for i in range(n - 1, len(closes)):
+        w = closes[i - n + 1:i + 1]
+        m = sum(w) / n
+        sd = (sum((x - m) ** 2 for x in w) / n) ** 0.5
+        mid[i], up[i], dn[i] = m, m + k * sd, m - k * sd
+    return up, mid, dn
+
+
+def _attach_boll_fallback(bars):
+    """Bars without Bollinger values (continuous series unavailable): compute on the
+    displayed closes so the fields still exist."""
+    if not bars or all(b.get("bb_mid") is not None for b in bars[19:] if b.get("c") is not None):
+        return bars
+    closes = [float(b["c"]) if b.get("c") is not None else None for b in bars]
+    if any(c is None for c in closes):
+        return bars
+    up, mid, dn = _bollinger(closes)
+    for j, b in enumerate(bars):
+        if b.get("bb_mid") is None and mid[j] is not None:
+            b["bb_up"], b["bb_mid"], b["bb_dn"] = _f(up[j], 4), _f(mid[j], 4), _f(dn[j], 4)
+    return bars
+
+
 _SESS_ZH = {"Intraday": "正盘", "Post": "盘后", "Overnight": "夜盘", "Pre": "盘前"}
 TARGET_BARS = {"5m": 90, "15m": 72, "1h": 60}
 MIN_BARS = 50
@@ -832,6 +860,20 @@ def _continuous_raw(sym, tf, now_et):
     return ded, (ratio if sym == "SPX" else None)
 
 
+def _boll_lookup(sym, tf, now_et):
+    """BOLL(20,2) computed on the full continuous history, keyed by ET timestamp string."""
+    raw, _ratio = _continuous_raw(sym, tf, now_et)
+    if len(raw) < 20:
+        return {}
+    up, mid, dn = _bollinger([x["c"] for x in raw])
+    out = {}
+    for i, x in enumerate(raw):
+        if mid[i] is None:
+            continue
+        out[x["ts"].strftime("%m/%d %H:%M")] = (_f(up[i], 4), _f(mid[i], 4), _f(dn[i], 4))
+    return out
+
+
 def _continuous_chart(sym, tf, base_bars, session_iso, mode, now_et):
     """Return (bars, boundaries, note) for display. base_bars is the existing chart
     (today's regular session for 5m)."""
@@ -845,6 +887,7 @@ def _continuous_chart(sym, tf, base_bars, session_iso, mode, now_et):
     rsi = R._rsi_wilder(closes, 14)
     dif, dea, hist = R._macd(closes)
     sk, sd = R5._slowkd(highs, lows, closes)
+    bb_up, bb_mid, bb_dn = _bollinger(closes)
     start = max(0, len(raw) - keep)
     # 5m regular session: keep the existing base bars (exact same detection-session values)
     base_by_ts = {}
@@ -874,6 +917,7 @@ def _continuous_chart(sym, tf, base_bars, session_iso, mode, now_et):
             "rsi": _f(rsi[i], 2),
             "dif": _f(dif[i], 4), "dea": _f(dea[i], 4), "hist": _f(hist[i], 4),
             "sk": _f(sk[i], 2), "sd": _f(sd[i], 2),
+            "bb_up": _f(bb_up[i], 4), "bb_mid": _f(bb_mid[i], 4), "bb_dn": _f(bb_dn[i], 4),
             "forming": now_et < ts + timedelta(minutes=step),
             "seg": seg,
             "seg_date": ts.strftime("%m/%d"),
@@ -1045,12 +1089,15 @@ def _build_payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
     mode5 = p5.get("mode")
     sess_iso = p5.get("session")
     cont = {}
+    cont_all = {}
     for tfk, bl in (("5m", bars_5m), ("15m", bars_15m), ("1h", bars_1h)):
         try:
             cb, bnd, cnote = _continuous_chart(sym, tfk, bl, sess_iso, mode5, now_et)
         except Exception as e:
             print("cockpit continuous failed:", sym, tfk, repr(e)[:160], flush=True)
             cb, bnd, cnote = None, [], None
+        if cb:
+            cont_all[tfk] = cb
         if cb and (len(bl) < MIN_BARS or _needs_extended_tail(cb, bl, phase)):
             cont[tfk] = (cb, bnd, cnote)
     # 5m: remap signal / box indices onto the continuous chart
@@ -1064,6 +1111,24 @@ def _build_payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
     active_bars = bars_5m_chart if tf_norm == "5m" else (bars_15m_chart if tf_norm == "15m" else bars_1h_chart)
     active_bounds = cont[tf_norm][1] if tf_norm in cont else []
     chart_note = cont[tf_norm][2] if tf_norm in cont else None
+    # Bollinger on plain (non-continuous) charts: copy values computed on the full
+    # continuous history so the first displayed bar already has BOLL(20,2).
+    for tfk, blist in (("5m", bars_5m_chart), ("15m", bars_15m_chart), ("1h", bars_1h_chart)):
+        if tfk in cont or not blist:
+            continue
+        try:
+            by_et = _boll_lookup(sym, tfk, now_et)
+        except Exception as e:
+            print("cockpit boll lookup failed:", sym, tfk, repr(e)[:160], flush=True)
+            by_et = {}
+        for b in blist:
+            sb = by_et.get(b.get("et"))
+            if sb is not None:
+                b["bb_up"], b["bb_mid"], b["bb_dn"] = sb
+        _attach_boll_fallback(blist)
+    for blist in (bars_5m_chart, bars_15m_chart, bars_1h_chart):
+        for b in blist or []:
+            b.setdefault("bb_up", None); b.setdefault("bb_mid", None); b.setdefault("bb_dn", None)
     tf_res = {
         "5m": _tf_summary("5m", bars_5m_chart),
         "15m": _tf_summary("15m", bars_15m_chart),

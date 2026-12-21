@@ -219,6 +219,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
         <div class="panel-hd" style="margin-bottom:6px">
           <div class="pills">
             <button class="pill on" id="tEma">EMA20</button>
+            <button class="pill on" id="tBoll">BOLL</button>
             <button class="pill on" id="tPat">形态标注</button>
             <button class="pill on" id="tLvl">入场/止损线</button>
             <button class="pill on" id="tBox">开盘区间</button>
@@ -298,6 +299,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     tf: (qs.get('tf') || '5m').toLowerCase(),
     osc: 'kd',
     showEma: true,
+    showBoll: true,
     showPat: true,
     showLvl: true,
     showBox: true,
@@ -468,7 +470,9 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
                   ema: _num(b.ema) ? Number(b.ema) : null, rsi: _num(b.rsi) ? Number(b.rsi) : null,
                   dif: _num(b.dif) ? Number(b.dif) : null, dea: _num(b.dea) ? Number(b.dea) : null,
                   hist: _num(b.hist) ? Number(b.hist) : null, sk: _num(b.sk) ? Number(b.sk) : null,
-                  sd: _num(b.sd) ? Number(b.sd) : null}));
+                  sd: _num(b.sd) ? Number(b.sd) : null,
+                  bb_up: _num(b.bb_up) ? Number(b.bb_up) : null, bb_mid: _num(b.bb_mid) ? Number(b.bb_mid) : null,
+                  bb_dn: _num(b.bb_dn) ? Number(b.bb_dn) : null}));
     const boxEl = $('chartBox');
     _noteEl(d);
     if(!bars.length){
@@ -502,6 +506,10 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
       if(state.showEma && b.ema != null){
         if(b.ema < pMin) pMin = b.ema;
         if(b.ema > pMax) pMax = b.ema;
+      }
+      if(state.showBoll){
+        if(b.bb_up != null && b.bb_up > pMax) pMax = b.bb_up;
+        if(b.bb_dn != null && b.bb_dn < pMin) pMin = b.bb_dn;
       }
     }
     if(state.showLvl && activeSetup){
@@ -592,6 +600,31 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
         svg += '<text x="' + (bx + 3).toFixed(1) + '" y="' + (mainTop - 6) + '" fill="#cbd5e1" font-size="9.5" font-weight="700">' + esc(bd.label || '') + '</text>';
         lastLabX = bx;
       }
+    }
+
+    // Bollinger Bands BOLL(20,2): translucent fill, thin upper/lower lines, dashed middle
+    if(state.showBoll){
+      let upPts = [], dnPts = [], midPts = '';
+      const flushBand = () => {
+        if(upPts.length >= 2){
+          svg += '<polygon points="' + upPts.concat(dnPts.slice().reverse()).join(' ') + '" fill="rgba(167,139,250,.10)" stroke="none"/>';
+          svg += '<polyline fill="none" stroke="rgba(196,181,253,.75)" stroke-width="1" points="' + upPts.join(' ') + '"/>';
+          svg += '<polyline fill="none" stroke="rgba(196,181,253,.75)" stroke-width="1" points="' + dnPts.join(' ') + '"/>';
+        }
+        upPts = []; dnPts = [];
+      };
+      for(let i = 0; i < n; i++){
+        const b = bars[i], x = xOf(i).toFixed(1);
+        if(b.bb_up != null && b.bb_dn != null){
+          upPts.push(x + ',' + yP(b.bb_up).toFixed(1));
+          dnPts.push(x + ',' + yP(b.bb_dn).toFixed(1));
+        }else{
+          flushBand();
+        }
+        if(b.bb_mid != null) midPts += x + ',' + yP(b.bb_mid).toFixed(1) + ' ';
+      }
+      flushBand();
+      if(midPts) svg += '<polyline fill="none" stroke="rgba(216,180,254,.85)" stroke-width="1.1" stroke-dasharray="5,3" points="' + midPts.trim() + '"/>';
     }
 
     // Candlesticks
@@ -708,6 +741,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
         '<span>L <b class="lo">' + fmtPx(b.l) + '</b></span>' +
         '<span>C <b class="' + (up ? 'hi' : 'lo') + '">' + fmtPx(b.c) + '</b></span>' +
         '<span>EMA20 <b class="em">' + fmtPx(b.ema) + '</b></span>' +
+        (state.showBoll && b.bb_mid != null ? '<span>BOLL 上/中/下 <b style="color:#c4b5fd">' + fmtPx(b.bb_up) + ' / ' + fmtPx(b.bb_mid) + ' / ' + fmtPx(b.bb_dn) + '</b></span>' : '') +
         '<span>MACD <b>' + (b.hist != null ? b.hist.toFixed(2) : '—') + '</b></span>' +
         '<span>KD <b>' + (b.sk != null ? b.sk.toFixed(0) : '—') + '/' + (b.sd != null ? b.sd.toFixed(0) : '—') + '</b></span>' +
         '<span>RSI <b>' + (b.rsi != null ? b.rsi.toFixed(1) : '—') + '</b></span>';
@@ -884,6 +918,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
     });
   });
 
+  $('tBoll').addEventListener('click', () => { state.showBoll = !state.showBoll; $('tBoll').classList.toggle('on', state.showBoll); renderChart(); });
   $('tEma').addEventListener('click', () => { state.showEma = !state.showEma; $('tEma').classList.toggle('on', state.showEma); renderChart(); });
   $('tPat').addEventListener('click', () => { state.showPat = !state.showPat; $('tPat').classList.toggle('on', state.showPat); renderChart(); });
   $('tLvl').addEventListener('click', () => { state.showLvl = !state.showLvl; $('tLvl').classList.toggle('on', state.showLvl); renderChart(); });
