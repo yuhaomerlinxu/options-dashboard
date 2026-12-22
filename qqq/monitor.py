@@ -1,7 +1,22 @@
 #!/usr/bin/env python3
 """QQQ intraday multi-timeframe V-reversal monitor (read-only market data via longbridge CLI).
 ONLY uses read commands: quote, kline, option chain, option quote, trading days. Never trades."""
-import json, os, subprocess, threading, time, logging, urllib.request
+import fcntl, json, os, subprocess, sys, threading, time, logging, urllib.request
+
+def _acquire_single_instance_lock():
+    """Prevent duplicate monitor.py processes from exhausting Longbridge's 10-connection limit."""
+    lock_path = os.environ.get("QQQ_MONITOR_LOCK", "/tmp/options_dashboard_monitor.lock")
+    try:
+        fh = open(lock_path, "w")
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fh.write(f"{os.getpid()}\n")
+        fh.flush()
+        return fh
+    except OSError:
+        sys.exit(0)
+
+if __name__ == "__main__":
+    _MONITOR_LOCK_FH = _acquire_single_instance_lock()
 from datetime import datetime, timedelta, timezone, date
 from zoneinfo import ZoneInfo
 from signals import parse_bars, resample, Confirmer

@@ -407,39 +407,34 @@ def _volwarm():
             except Exception:pass
         time.sleep(240)
 def start():
-    vollive.start()
-    try:
-        import recap5api  # starts the /live5 background refresh thread
-    except Exception as e:
-        print('live5 refresh start failed:',repr(e),flush=True)
+    # Priority 1: /cockpit and /live5 warm up first on cold start so user requests never contend with 10+ prewarm threads.
     try:
         import cockpitapi  # starts the /cockpit snapshot warm-up thread
     except Exception as e:
         print('cockpit warm start failed:',repr(e),flush=True)
-    radar.start()  # radar scheduler thread (was radar_run.sh)
     try:
-        import echoapi; echoapi.prewarm()
+        import recap5api  # starts the /live5 background refresh thread
     except Exception as e:
-        print('echo prewarm failed:',repr(e),flush=True)
-    try:
-        import m5api; m5api.prewarm()
-    except Exception as e:
-        print('m5 prewarm failed:',repr(e),flush=True)
-    try:
-        import mbotapi; mbotapi.prewarm()
-    except Exception as e:
-        print('mbot prewarm failed:',repr(e),flush=True)
-    try:
-        import strategyapi; strategyapi.prewarm()
-    except Exception as e:
-        print('strategy prewarm failed:',repr(e),flush=True)
-    try:
-        import fundsapi; fundsapi.prewarm()
-    except Exception as e:
-        print('funds prewarm failed:',repr(e),flush=True)
-    threading.Thread(target=chartapi.prewarm,daemon=True).start()
-    threading.Thread(target=spread_engine.prewarm,daemon=True).start()
+        print('live5 refresh start failed:',repr(e),flush=True)
+    # Priority 2: stagger secondary prewarms so Longbridge's 10-connection / 1s rate limits are never hit at boot.
+    def _deferred_start():
+        time.sleep(10)
+        vollive.start()
+        for modname in ('echoapi', 'm5api', 'mbotapi', 'strategyapi', 'fundsapi'):
+            try:
+                m = __import__(modname)
+                m.prewarm()
+            except Exception as e:
+                print(modname, 'prewarm failed:', repr(e), flush=True)
+            time.sleep(3)
+        threading.Thread(target=chartapi.prewarm, daemon=True).start()
+        time.sleep(2)
+        threading.Thread(target=spread_engine.prewarm, daemon=True).start()
+        time.sleep(3)
+        radar.start()  # radar scheduler thread (was radar_run.sh)
+    threading.Thread(target=_deferred_start, daemon=True, name='qqqapp-deferred').start()
     def mon():  # QQQ 1/2/3m signal monitor (was qqq_rt/run.sh watchdog)
+        time.sleep(12)
         while True:
             subprocess.run([sys.executable,'-u',os.path.join(D,'monitor.py')],cwd=D)
             time.sleep(10)
