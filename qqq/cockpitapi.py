@@ -230,7 +230,8 @@ import urllib.parse as _urlparse
 
 # Module-level bounded pool: never use context-managed ThreadPoolExecutor on request paths
 # because __exit__ calls shutdown(wait=True) and hangs until timed-out subprocesses exit.
-_IO_POOL = _TPE(max_workers=12, thread_name_prefix="cockpit-io")
+_IO_POOL = _TPE(max_workers=8, thread_name_prefix="cockpit-io")
+_LEAF_POOL = _TPE(max_workers=8, thread_name_prefix="cockpit-leaf")
 
 _YAHOO_SYM = {"QQQ": "QQQ", "SPY": "SPY", "SPX": "^GSPC", "VIX": "^VIX",
               "QQQ.US": "QQQ", "SPY.US": "SPY", ".SPX.US": "^GSPC", ".VIX.US": "^VIX"}
@@ -326,6 +327,31 @@ def _full_quote(lb: str):
     return _yahoo_quote(lb) or q
 
 
+_DEFAULT_FULL_QUOTE = _full_quote
+
+
+def _batch_quotes(lbs: dict) -> dict:
+    """Fetch QQQ/SPY/SPX/VIX quotes in ONE Longbridge CLI call instead of 4 subprocesses."""
+    if _full_quote is not _DEFAULT_FULL_QUOTE:
+        return {k: _full_quote(v) for k, v in lbs.items()}
+    by_sym = {}
+    try:
+        rows = R5._cli_json(["quote"] + list(lbs.values()), 10) or []
+        for r in rows:
+            if isinstance(r, dict) and r.get("symbol"):
+                by_sym[r["symbol"]] = r
+    except Exception:
+        pass
+    out = {}
+    for k, v in lbs.items():
+        q = by_sym.get(v)
+        if q and q.get("last") is not None:
+            out[k] = q
+        else:
+            out[k] = _yahoo_quote(v) or q
+    return out
+
+
 def _overnight_px(sym: str):
     """Overnight (夜盘) price for QQQ/SPY; SPX has no overnight quote, so scale SPY's
     overnight move onto the SPX close (labeled)."""
@@ -352,9 +378,8 @@ def _quote_strip(p5_map: dict, now_et: datetime) -> dict:
 
     def build():
         lbs = {"QQQ": "QQQ.US", "SPY": "SPY.US", "SPX": ".SPX.US", "VIX": ".VIX.US"}
-        futs = {k: _IO_POOL.submit(_full_quote, v) for k, v in lbs.items()}
-        ov_f = {k: _IO_POOL.submit(_overnight_px, k) for k in ("QQQ", "SPY", "SPX")} if phase == "overnight" else {}
-        quotes = {k: _safe(f, 8) for k, f in futs.items()}
+        quotes = _batch_quotes(lbs)
+        ov_f = {k: _LEAF_POOL.submit(_overnight_px, k) for k in ("QQQ", "SPY", "SPX")} if phase == "overnight" else {}
         ovs = {k: (_safe(f, 8) or (None, None, None)) for k, f in ov_f.items()}
         items = {}
         for sym in ("QQQ", "SPY", "SPX", "VIX"):
@@ -963,8 +988,8 @@ def _continuous_raw(sym, tf, now_et):
         period = "1h" if tf == "1h" else ("5m" if tf == "5m" else "15m")
         start_d, end_d = days[0], days[-1]
         if sym == "SPX":
-            f_reg = _IO_POOL.submit(_rows_for_range, R5.SYMS[sym], start_d, end_d, period)
-            f_ext = _IO_POOL.submit(_rows_for_range, src, start_d, end_d, period)
+            f_reg = _LEAF_POOL.submit(_rows_for_range, R5.SYMS[sym], start_d, end_d, period)
+            f_ext = _LEAF_POOL.submit(_rows_for_range, src, start_d, end_d, period)
             reg_rows = [r for r in (_safe(f_reg, 15) or []) if r["sess"] == "Intraday"]
             ext_rows = [r for r in (_safe(f_ext, 15) or []) if r["sess"] != "Intraday"]
             rows = reg_rows + ext_rows
@@ -1290,7 +1315,7 @@ def _build_payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
 
     bars_15m = _safe(f15, 12) or []
     bars_1h = _safe(f1h, 12) or []
-    strip = _safe(fs, 10) or {"phase": phase, "phase_label": phase_label, "is_active": is_active, "items": {}}
+    strip = _safe(fs, 14) or {"phase": phase, "phase_label": phase_label, "is_active": is_active, "items": {}}
 
     for tfk, fut in fc_raw.items():
         _safe(fut, 12)
@@ -1302,7 +1327,7 @@ def _build_payload(symbol: str = "QQQ", tf: str = "5m") -> dict:
     cont = {}
     cont_all = {}
     fc_chart = {
-        tfk: _IO_POOL.submit(_continuous_chart, sym, tfk, bl, sess_iso, mode5, now_et)
+        tfk: _LEAF_POOL.submit(_continuous_chart, sym, tfk, bl, sess_iso, mode5, now_et)
         for tfk, bl in (("5m", bars_5m), ("15m", bars_15m), ("1h", bars_1h))
     }
     for tfk, bl in (("5m", bars_5m), ("15m", bars_15m), ("1h", bars_1h)):
