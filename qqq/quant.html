@@ -168,23 +168,49 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
 .card-body{padding:8px 10px;flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
 
 /* K-line Panel */
-.kline-card{min-height:430px}
+.kline-card{min-height:540px}
 .ohlc-hud{
   display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-family:var(--mono);
   font-size:11px;color:var(--ink2);padding:0 2px 6px;font-variant-numeric:tabular-nums;
 }
 .ohlc-hud b{font-weight:600}
 .ma5{color:#f59e0b}.ma10{color:#3b82f6}.ma20{color:#8b5cf6}
-#klineWrap{flex:1;min-height:310px;width:100%;position:relative}
+#klineWrap{flex:1;min-height:260px;width:100%;position:relative}
+.edge-bar{
+  position:absolute;left:8px;right:74px;z-index:12;pointer-events:none;
+  display:none;flex-wrap:wrap;gap:4px;align-items:center;
+}
+.edge-bar.show{display:flex}
+.edge-bar.top{top:5px}
+.edge-bar.bot{bottom:6px}
+.edge-pill{
+  display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;
+  font-family:var(--mono);font-size:10.5px;font-weight:600;line-height:1.3;
+  background:rgba(255,255,255,.94);border:1px solid var(--line);
+  box-shadow:0 1px 4px rgba(15,23,42,.08);backdrop-filter:blur(2px);
+}
+.ind-box{
+  border-top:1px solid var(--line-soft);display:flex;flex-direction:column;
+  flex-shrink:0;height:96px;position:relative;
+}
+.ind-box.hidden{display:none}
+.card.fullscreen .ind-box{height:122px}
+.ind-hdr{
+  display:flex;align-items:center;gap:10px;padding:3px 4px 1px;
+  font-family:var(--mono);font-size:10.5px;color:var(--muted);
+  font-variant-numeric:tabular-nums;flex-shrink:0;
+}
+.ind-hdr b{font-weight:700}
+.ind-wrap{flex:1;min-height:0;width:100%;position:relative}
 .level-legend{
-  display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-top:6px;
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-top:6px;
   border-top:1px solid var(--line-soft);font-size:11px;font-family:var(--mono);
 }
 .leg-item{display:inline-flex;align-items:center;gap:4px}
 .leg-dash{width:14px;height:0;border-top:1.5px dashed currentColor}
 
 /* Unusual Options Flow Panel */
-.flow-card{min-height:430px;max-height:470px}
+.flow-card{min-height:540px;max-height:580px}
 .flow-summary{
   display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
   padding:5px 8px;background:var(--card-alt);border:1px solid var(--line-soft);border-radius:7px;
@@ -213,8 +239,8 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
 .flow-ratio.hot{color:#b45309;font-weight:700}
 
 /* GEX Heatmap Panel */
-.gex-card{min-height:430px;max-height:470px}
-.gex-canvas-wrap{flex:1;min-height:330px;position:relative;overflow:hidden}
+.gex-card{min-height:540px;max-height:580px}
+.gex-canvas-wrap{flex:1;min-height:430px;position:relative;overflow:hidden}
 #gexCanvas{width:100%;height:100%;display:block}
 .gex-tip{
   position:absolute;pointer-events:none;display:none;z-index:20;
@@ -392,12 +418,26 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
             <button id="togVol" class="chip active" type="button">成交量</button>
             <button id="togMA" class="chip active" type="button">MA</button>
             <button id="togLvls" class="chip active" type="button">关键位</button>
+            <button id="togFitLvls" class="chip active" type="button" title="开启：纵轴自动包含附近关键位；关闭：仅按K线缩放">适配关键位</button>
+            <button id="togRsi" class="chip active" type="button">RSI</button>
+            <button id="togKd" class="chip active" type="button">SlowKD</button>
             <button class="mini-btn fs-btn" data-card="card-kline" type="button" title="全屏">⛶</button>
           </div>
         </div>
         <div class="card-body">
           <div class="ohlc-hud" id="ohlcHud">加载 K 线中…</div>
-          <div id="klineWrap"></div>
+          <div id="klineWrap">
+            <div class="edge-bar top" id="edgeTop"></div>
+            <div class="edge-bar bot" id="edgeBot"></div>
+          </div>
+          <div class="ind-box" id="rsiBox">
+            <div class="ind-hdr" id="rsiHud">RSI(14) <b>--</b> <span style="color:var(--dim)">30 / 70</span></div>
+            <div class="ind-wrap" id="rsiWrap"></div>
+          </div>
+          <div class="ind-box" id="kdBox">
+            <div class="ind-hdr" id="kdHud">SlowKD(9,3,3) <span style="color:#2563eb">K <b>--</b></span> <span style="color:#f59e0b">D <b>--</b></span> <span style="color:var(--dim)">20 / 80</span></div>
+            <div class="ind-wrap" id="kdWrap"></div>
+          </div>
           <div class="level-legend" id="levelLegend"></div>
         </div>
       </section>
@@ -526,9 +566,12 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
         sidebarCollapsed: !!p.sidebarCollapsed,
         showMA: p.showMA !== false,
         showLevels: p.showLevels !== false,
+        fitLevels: p.fitLevels !== false,
+        showRsi: p.showRsi !== false,
+        showKd: p.showKd !== false,
       };
     }catch(e){
-      return {panels:Object.assign({}, DEFAULT_PANELS), sidebarCollapsed:false, showMA:true, showLevels:true};
+      return {panels:Object.assign({}, DEFAULT_PANELS), sidebarCollapsed:false, showMA:true, showLevels:true, fitLevels:true, showRsi:true, showKd:true};
     }
   }
   function savePrefs(){
@@ -538,6 +581,9 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
         sidebarCollapsed: state.sidebarCollapsed,
         showMA: state.showMA,
         showLevels: state.showLevels,
+        fitLevels: state.fitLevels,
+        showRsi: state.showRsi,
+        showKd: state.showKd,
       }));
     }catch(e){}
   }
@@ -555,6 +601,9 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
     sidebarCollapsed: prefs.sidebarCollapsed,
     showMA: prefs.showMA,
     showLevels: prefs.showLevels,
+    fitLevels: prefs.fitLevels,
+    showRsi: prefs.showRsi,
+    showKd: prefs.showKd,
     data: null,
     timer: null,
     loading: false,
@@ -602,6 +651,13 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
     $('togVol').classList.toggle('active', !!state.panels.volsub);
     $('togMA').classList.toggle('active', !!state.showMA);
     $('togLvls').classList.toggle('active', !!state.showLevels);
+    $('togFitLvls').classList.toggle('active', !!state.fitLevels);
+    $('togFitLvls').textContent = state.fitLevels ? '适配关键位' : '仅K线';
+    $('togRsi').classList.toggle('active', !!state.showRsi);
+    $('togKd').classList.toggle('active', !!state.showKd);
+    $('rsiBox').classList.toggle('hidden', !state.showRsi);
+    $('kdBox').classList.toggle('hidden', !state.showKd);
+    applyTimeAxisVisibility();
 
     let cnt = 0;
     document.querySelectorAll('.sb-item[data-panel]').forEach(btn => {
@@ -615,30 +671,217 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
     setTimeout(() => { resizeChart(); drawGex(); }, 40);
   }
 
-  // Lightweight Charts setup
+  // Lightweight Charts setup (K-line + RSI(14) + SlowKD(9,3,3))
   let chart = null, candleSer = null, volSer = null, ma5Ser = null, ma10Ser = null, ma20Ser = null;
+  let rsiChart = null, rsiSer = null;
+  let kdChart = null, kdKSer = null, kdDSer = null;
   let priceLines = [];
+  let activeLevelItems = [];
   let barMap = new Map();
+  let rsiMap = new Map();
+  let kdMap = new Map();
+  let lastRsiVal = null;
+  let lastKdVal = null;
+  let syncingRange = false;
+  let syncingCrosshair = false;
 
-  function initChart(){
-    const el = $('klineWrap');
-    if(chart || !window.LightweightCharts) return;
-    chart = LightweightCharts.createChart(el, {
+  const KEY_LEVEL_SPECS = [
+    {k:'call_wall',  label:'看涨墙',   color:'#16a34a', lw:1.5, dashed:true},
+    {k:'put_wall',   label:'看跌墙',   color:'#dc2626', lw:1.5, dashed:true},
+    {k:'zero_gamma', label:'翻转位',   color:'#2563eb', lw:1.5, dashed:true},
+    {k:'max_gamma',  label:'最大伽马', color:'#d97706', lw:1.2, dashed:true},
+    {k:'resist',     label:'GEX阻力',  color:'#059669', lw:1.0, dashed:false},
+    {k:'support',    label:'GEX支撑',  color:'#e11d48', lw:1.0, dashed:false},
+    {k:'max_pain',   label:'最大痛点', color:'#7c3aed', lw:1.2, dashed:true},
+  ];
+
+  function calcRsi(bars, period){
+    const n = period || 14;
+    const data = [];
+    const map = new Map();
+    let last = null;
+    if(!bars.length) return {data, map, last};
+    let avgGain = 0, avgLoss = 0;
+    for(let i = 0; i < bars.length; i++){
+      const b = bars[i];
+      if(i === 0){ data.push({time: b.t}); continue; }
+      const diff = Number(b.c) - Number(bars[i - 1].c);
+      const gain = diff > 0 ? diff : 0;
+      const loss = diff < 0 ? -diff : 0;
+      if(i < n){
+        avgGain += gain;
+        avgLoss += loss;
+        data.push({time: b.t});
+      }else if(i === n){
+        avgGain = (avgGain + gain) / n;
+        avgLoss = (avgLoss + loss) / n;
+        const val = avgLoss === 0 ? 100 : (100 - 100 / (1 + avgGain / avgLoss));
+        const r = Math.round(val * 100) / 100;
+        data.push({time: b.t, value: r});
+        map.set(b.t, r);
+        last = r;
+      }else{
+        avgGain = (avgGain * (n - 1) + gain) / n;
+        avgLoss = (avgLoss * (n - 1) + loss) / n;
+        const val = avgLoss === 0 ? 100 : (100 - 100 / (1 + avgGain / avgLoss));
+        const r = Math.round(val * 100) / 100;
+        data.push({time: b.t, value: r});
+        map.set(b.t, r);
+        last = r;
+      }
+    }
+    return {data, map, last};
+  }
+
+  function calcSlowKd(bars, period, kSmooth, dSmooth){
+    const n = period || 9, ks = kSmooth || 3, ds = dSmooth || 3;
+    const kData = [], dData = [];
+    const map = new Map();
+    let last = null;
+    if(!bars.length) return {kData, dData, map, last};
+    const fastK = new Array(bars.length).fill(null);
+    for(let i = n - 1; i < bars.length; i++){
+      let hh = -Infinity, ll = Infinity;
+      for(let j = i - n + 1; j <= i; j++){
+        if(bars[j].h > hh) hh = bars[j].h;
+        if(bars[j].l < ll) ll = bars[j].l;
+      }
+      fastK[i] = (hh === ll) ? 50 : ((bars[i].c - ll) / (hh - ll) * 100);
+    }
+    const slowK = new Array(bars.length).fill(null);
+    for(let i = 0; i < bars.length; i++){
+      if(i < n - 1 + ks - 1) continue;
+      let sum = 0, ok = true;
+      for(let j = i - ks + 1; j <= i; j++){
+        if(fastK[j] == null){ ok = false; break; }
+        sum += fastK[j];
+      }
+      if(ok) slowK[i] = Math.round((sum / ks) * 100) / 100;
+    }
+    const slowD = new Array(bars.length).fill(null);
+    for(let i = 0; i < bars.length; i++){
+      if(slowK[i] == null || i < n - 1 + ks - 1 + ds - 1) continue;
+      let sum = 0, ok = true;
+      for(let j = i - ds + 1; j <= i; j++){
+        if(slowK[j] == null){ ok = false; break; }
+        sum += slowK[j];
+      }
+      if(ok) slowD[i] = Math.round((sum / ds) * 100) / 100;
+    }
+    for(let i = 0; i < bars.length; i++){
+      const t = bars[i].t;
+      if(slowK[i] != null) kData.push({time: t, value: slowK[i]});
+      else kData.push({time: t});
+      if(slowD[i] != null) dData.push({time: t, value: slowD[i]});
+      else dData.push({time: t});
+      if(slowK[i] != null || slowD[i] != null){
+        const entry = {k: slowK[i], d: slowD[i]};
+        map.set(t, entry);
+        last = entry;
+      }
+    }
+    return {kData, dData, map, last};
+  }
+
+  function applyTimeAxisVisibility(){
+    const hasSub = !!(state.showRsi || state.showKd);
+    if(chart) chart.timeScale().applyOptions({ visible: !hasSub });
+    if(rsiChart) rsiChart.timeScale().applyOptions({ visible: !state.showKd });
+    if(kdChart) kdChart.timeScale().applyOptions({ visible: true });
+  }
+
+  function syncLogicalRange(src, range){
+    if(syncingRange || !range) return;
+    syncingRange = true;
+    try{
+      for(const c of [chart, rsiChart, kdChart]){
+        if(c && c !== src){
+          try{ c.timeScale().setVisibleLogicalRange(range); }catch(e){}
+        }
+      }
+    }finally{
+      syncingRange = false;
+    }
+    updateEdgePills();
+  }
+
+  function syncCrosshair(src, param){
+    if(syncingCrosshair) return;
+    syncingCrosshair = true;
+    try{
+      const t = (param && param.time != null) ? param.time : null;
+      renderHud(t != null ? (barMap.get(t) || null) : null);
+      renderIndHud(t);
+      const targets = [
+        {c: chart, ser: candleSer, getVal: tm => { const b = barMap.get(tm); return b ? b.c : null; }},
+        {c: rsiChart, ser: rsiSer, getVal: tm => { const v = rsiMap.get(tm); return v != null ? v : null; }},
+        {c: kdChart, ser: kdKSer, getVal: tm => { const v = kdMap.get(tm); return v && v.k != null ? v.k : null; }},
+      ];
+      for(const tg of targets){
+        if(!tg.c || !tg.ser || tg.c === src) continue;
+        if(t == null){
+          try{ tg.c.clearCrosshairPosition(); }catch(e){}
+        }else{
+          const val = tg.getVal(t);
+          if(val != null){
+            try{ tg.c.setCrosshairPosition(val, t, tg.ser); }catch(e){}
+          }else{
+            try{ tg.c.clearCrosshairPosition(); }catch(e){}
+          }
+        }
+      }
+    }finally{
+      syncingCrosshair = false;
+    }
+  }
+
+  function baseChartOpts(showTime){
+    return {
       layout: { background:{type:'solid', color:'#ffffff'}, textColor:'#4b5563', fontFamily:'var(--mono)', fontSize:11 },
       grid: { vertLines:{color:'#f1f5f9'}, horzLines:{color:'#f1f5f9'} },
       crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-      rightPriceScale: { borderColor:'#e5e7eb', scaleMargins:{top:0.08, bottom:0.22} },
-      timeScale: { borderColor:'#e5e7eb', timeVisible:true, secondsVisible:false },
+      rightPriceScale: { borderColor:'#e5e7eb', minimumWidth:68 },
+      timeScale: { borderColor:'#e5e7eb', timeVisible:true, secondsVisible:false, visible: !!showTime },
       localization: {
         timeFormatter: ts => {
           const d = new Date(ts * 1000);
           return d.toLocaleString('en-US', {timeZone:'America/New_York', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false});
         }
       }
-    });
+    };
+  }
+
+  function initChart(){
+    const el = $('klineWrap');
+    if(chart || !window.LightweightCharts) return;
+    const hasSub = !!(state.showRsi || state.showKd);
+    const kOpts = baseChartOpts(!hasSub);
+    kOpts.rightPriceScale.scaleMargins = {top:0.08, bottom:0.22};
+    chart = LightweightCharts.createChart(el, kOpts);
     candleSer = chart.addCandlestickSeries({
       upColor:'#16a34a', downColor:'#dc2626', borderUpColor:'#16a34a', borderDownColor:'#dc2626',
       wickUpColor:'#16a34a', wickDownColor:'#dc2626',
+      autoscaleInfoProvider: original => {
+        const res = original();
+        if(!res || !res.priceRange) return res;
+        if(!state.showLevels || !state.fitLevels || !activeLevelItems.length) return res;
+        let minP = res.priceRange.minValue;
+        let maxP = res.priceRange.maxValue;
+        const lv = (state.data && state.data.levels) || {};
+        const refSpot = (lv.spot != null && !isNaN(lv.spot)) ? Number(lv.spot) : ((minP + maxP) / 2);
+        const band = refSpot * 0.045;
+        for(const it of activeLevelItems){
+          if(Math.abs(it.price - refSpot) <= band){
+            if(it.price < minP) minP = it.price;
+            if(it.price > maxP) maxP = it.price;
+          }
+        }
+        const pad = Math.max((maxP - minP) * 0.04, refSpot * 0.0005);
+        return {
+          priceRange: { minValue: minP - pad, maxValue: maxP + pad },
+          margins: res.margins,
+        };
+      },
     });
     volSer = chart.addHistogramSeries({
       priceFormat:{type:'volume'}, priceScaleId:'vol',
@@ -648,18 +891,116 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
     ma10Ser = chart.addLineSeries({color:'#3b82f6', lineWidth:1.3, priceLineVisible:false, lastValueVisible:false});
     ma20Ser = chart.addLineSeries({color:'#8b5cf6', lineWidth:1.3, priceLineVisible:false, lastValueVisible:false});
 
-    chart.subscribeCrosshairMove(param => {
-      if(!param || !param.time){ renderHud(null); return; }
-      renderHud(barMap.get(param.time) || null);
+    // RSI(14) subchart
+    const rsiOpts = baseChartOpts(!state.showKd);
+    rsiOpts.rightPriceScale.scaleMargins = {top:0.10, bottom:0.10};
+    rsiChart = LightweightCharts.createChart($('rsiWrap'), rsiOpts);
+    rsiSer = rsiChart.addLineSeries({
+      color:'#7c3aed', lineWidth:1.5, priceLineVisible:false, lastValueVisible:true,
+      autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
     });
+    rsiSer.createPriceLine({ price: 70, color: '#dc2626', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '' });
+    rsiSer.createPriceLine({ price: 30, color: '#16a34a', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '' });
+
+    // SlowKD(9,3,3) subchart
+    const kdOpts = baseChartOpts(true);
+    kdOpts.rightPriceScale.scaleMargins = {top:0.10, bottom:0.10};
+    kdChart = LightweightCharts.createChart($('kdWrap'), kdOpts);
+    kdKSer = kdChart.addLineSeries({
+      color:'#2563eb', lineWidth:1.5, priceLineVisible:false, lastValueVisible:true,
+      autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
+    });
+    kdDSer = kdChart.addLineSeries({
+      color:'#f59e0b', lineWidth:1.4, priceLineVisible:false, lastValueVisible:false,
+      autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
+    });
+    kdKSer.createPriceLine({ price: 80, color: '#dc2626', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '' });
+    kdKSer.createPriceLine({ price: 20, color: '#16a34a', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '' });
+
+    // Sync time scale & crosshair across all 3 charts
+    chart.timeScale().subscribeVisibleLogicalRangeChange(r => syncLogicalRange(chart, r));
+    rsiChart.timeScale().subscribeVisibleLogicalRangeChange(r => syncLogicalRange(rsiChart, r));
+    kdChart.timeScale().subscribeVisibleLogicalRangeChange(r => syncLogicalRange(kdChart, r));
+
+    chart.subscribeCrosshairMove(p => syncCrosshair(chart, p));
+    rsiChart.subscribeCrosshairMove(p => syncCrosshair(rsiChart, p));
+    kdChart.subscribeCrosshairMove(p => syncCrosshair(kdChart, p));
+
+    // Update edge pills on manual Y-axis zoom/drag
+    ['wheel','mouseup','touchend'].forEach(ev => {
+      el.addEventListener(ev, () => requestAnimationFrame(updateEdgePills), {passive:true});
+    });
+
     window.addEventListener('resize', () => { resizeChart(); drawGex(); });
   }
 
   function resizeChart(){
-    if(!chart) return;
-    const el = $('klineWrap');
-    const r = el.getBoundingClientRect();
-    if(r.width > 20 && r.height > 20) chart.resize(Math.floor(r.width), Math.floor(r.height));
+    if(chart){
+      const r = $('klineWrap').getBoundingClientRect();
+      if(r.width > 20 && r.height > 20) chart.resize(Math.floor(r.width), Math.floor(r.height));
+    }
+    if(rsiChart && state.showRsi){
+      const r = $('rsiWrap').getBoundingClientRect();
+      if(r.width > 20 && r.height > 16) rsiChart.resize(Math.floor(r.width), Math.floor(r.height));
+    }
+    if(kdChart && state.showKd){
+      const r = $('kdWrap').getBoundingClientRect();
+      if(r.width > 20 && r.height > 16) kdChart.resize(Math.floor(r.width), Math.floor(r.height));
+    }
+    requestAnimationFrame(updateEdgePills);
+  }
+
+  function updateEdgePills(){
+    const topEl = $('edgeTop'), botEl = $('edgeBot');
+    if(!topEl || !botEl) return;
+    if(!chart || !candleSer || !state.showLevels || !activeLevelItems.length){
+      topEl.classList.remove('show'); topEl.innerHTML = '';
+      botEl.classList.remove('show'); botEl.innerHTML = '';
+      return;
+    }
+    const wrap = $('klineWrap');
+    const h = wrap.clientHeight;
+    if(h < 40) return;
+    const hasSub = !!(state.showRsi || state.showKd);
+    const botEdgeY = hasSub ? (h - 6) : (h - 28);
+    const topPx = candleSer.coordinateToPrice(6);
+    const botPx = candleSer.coordinateToPrice(botEdgeY);
+    const lv = (state.data && state.data.levels) || {};
+    const spot = (lv.spot != null && !isNaN(lv.spot)) ? Number(lv.spot) : null;
+
+    const above = [], below = [];
+    for(const it of activeLevelItems){
+      const y = candleSer.priceToCoordinate(it.price);
+      if((y != null && y < 6) || (y == null && topPx != null && it.price > topPx)){
+        above.push(it);
+      }else if((y != null && y > botEdgeY) || (y == null && botPx != null && it.price < botPx)){
+        below.push(it);
+      }
+    }
+
+    const buildHtml = (arr, arrow) => {
+      if(!arr.length) return '';
+      // Merge identical prices
+      const grouped = [];
+      for(const it of arr){
+        const prev = grouped.find(g => Math.abs(g.price - it.price) < 0.01);
+        if(prev){ prev.labels.push(it.label); }
+        else grouped.push({price: it.price, color: it.color, labels: [it.label]});
+      }
+      return grouped.map(g => {
+        const pct = (spot && spot > 0) ? (' (' + fmtPct((g.price - spot) / spot * 100) + ')') : '';
+        return '<span class="edge-pill" style="color:' + g.color + ';border-color:' + g.color + '44">' +
+          arrow + ' ' + g.labels.join('/') + ' ' + fmtPx(g.price, 1) + pct + '</span>';
+      }).join('');
+    };
+
+    above.sort((a, b) => a.price - b.price);
+    below.sort((a, b) => b.price - a.price);
+
+    const tHtml = buildHtml(above, '↑');
+    const bHtml = buildHtml(below, '↓');
+    topEl.innerHTML = tHtml; topEl.classList.toggle('show', !!tHtml);
+    botEl.innerHTML = bHtml; botEl.classList.toggle('show', !!bHtml);
   }
 
   function renderHud(bar){
@@ -679,13 +1020,43 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
       (b.ma20 != null ? '<span class="ma20">MA20 ' + fmtPx(b.ma20) + '</span>' : '');
   }
 
+  function renderIndHud(time){
+    const rv = (time != null && rsiMap.has(time)) ? rsiMap.get(time) : lastRsiVal;
+    const rColor = rv == null ? 'var(--ink)' : (rv >= 70 ? '#dc2626' : (rv <= 30 ? '#16a34a' : '#7c3aed'));
+    $('rsiHud').innerHTML =
+      '<span>RSI(14)</span>' +
+      '<b style="color:' + rColor + '">' + (rv != null ? rv.toFixed(1) : '--') + '</b>' +
+      '<span style="color:var(--dim)">30 / 70 虚线</span>';
+
+    const kv = (time != null && kdMap.has(time)) ? kdMap.get(time) : lastKdVal;
+    $('kdHud').innerHTML =
+      '<span>SlowKD(9,3,3)</span>' +
+      '<span style="color:#2563eb">K <b>' + (kv && kv.k != null ? kv.k.toFixed(1) : '--') + '</b></span>' +
+      '<span style="color:#f59e0b">D <b>' + (kv && kv.d != null ? kv.d.toFixed(1) : '--') + '</b></span>' +
+      '<span style="color:var(--dim)">20 / 80 虚线</span>';
+  }
+
   function renderKline(d){
     initChart();
     const kl = d.kline || {};
     $('klineSrc').textContent = kl.source || '--';
     const bars = kl.bars || [];
     barMap.clear();
-    if(!chart || !bars.length){ renderHud(null); return; }
+    if(!chart || !bars.length){
+      activeLevelItems = [];
+      rsiMap.clear(); kdMap.clear(); lastRsiVal = null; lastKdVal = null;
+      renderHud(null); renderIndHud(null); updateEdgePills();
+      return;
+    }
+
+    const lv = d.levels || {};
+    activeLevelItems = [];
+    for(const sp of KEY_LEVEL_SPECS){
+      const val = lv[sp.k];
+      if(val != null && !isNaN(val)){
+        activeLevelItems.push({k: sp.k, label: sp.label, color: sp.color, lw: sp.lw, dashed: sp.dashed, price: Number(val)});
+      }
+    }
 
     const cData = [], vData = [], m5 = [], m10 = [], m20 = [];
     for(const b of bars){
@@ -698,44 +1069,62 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
     }
     candleSer.setData(cData);
     volSer.setData(state.panels.volsub ? vData : []);
-    chart.priceScale('right').applyOptions({ scaleMargins:{top:0.08, bottom: state.panels.volsub ? 0.22 : 0.06} });
+    chart.priceScale('right').applyOptions({
+      autoScale: true,
+      scaleMargins: {top:0.08, bottom: state.panels.volsub ? 0.22 : 0.06},
+    });
     ma5Ser.setData(state.showMA ? m5 : []);
     ma10Ser.setData(state.showMA ? m10 : []);
     ma20Ser.setData(state.showMA ? m20 : []);
+
+    // Compute and render RSI(14) & SlowKD(9,3,3)
+    const rsiRes = calcRsi(bars, 14);
+    rsiMap = rsiRes.map; lastRsiVal = rsiRes.last;
+    if(rsiSer) rsiSer.setData(rsiRes.data);
+
+    const kdRes = calcSlowKd(bars, 9, 3, 3);
+    kdMap = kdRes.map; lastKdVal = kdRes.last;
+    if(kdKSer) kdKSer.setData(kdRes.kData);
+    if(kdDSer) kdDSer.setData(kdRes.dData);
 
     // Clear old horizontal level lines
     for(const pl of priceLines){ try{ candleSer.removePriceLine(pl); }catch(e){} }
     priceLines = [];
 
-    const lv = d.levels || {};
     const leg = [];
     if(state.showLevels){
-      const specs = [
-        {k:'zero_gamma', label:'翻转位', color:'#2563eb'},
-        {k:'call_wall',  label:'看涨墙', color:'#16a34a'},
-        {k:'put_wall',   label:'看跌墙', color:'#dc2626'},
-        {k:'max_gamma',  label:'最大伽马', color:'#d97706'},
-      ];
-      for(const sp of specs){
-        const val = lv[sp.k];
-        if(val != null && !isNaN(val)){
-          const pl = candleSer.createPriceLine({
-            price: Number(val),
-            color: sp.color,
-            lineWidth: sp.k === 'max_gamma' ? 1 : 1.5,
-            lineStyle: LightweightCharts.LineStyle.Dashed,
-            axisLabelVisible: true,
-            title: sp.label,
-          });
-          priceLines.push(pl);
-          leg.push('<span class="leg-item" style="color:' + sp.color + '"><span class="leg-dash"></span>' + sp.label + ' ' + fmtPx(val, 1) + '</span>');
+      // Merge identical-price lines so right-axis labels don't overlap each other
+      const merged = [];
+      for(const it of activeLevelItems){
+        leg.push('<span class="leg-item" style="color:' + it.color + '"><span class="leg-dash"></span>' + it.label + ' ' + fmtPx(it.price, 1) + '</span>');
+        const hit = merged.find(m => Math.abs(m.price - it.price) < 0.01);
+        if(hit){
+          hit.labels.push(it.label);
+        }else{
+          merged.push({price: it.price, color: it.color, lw: it.lw, dashed: it.dashed, labels: [it.label]});
         }
+      }
+      for(const m of merged){
+        const pl = candleSer.createPriceLine({
+          price: m.price,
+          color: m.color,
+          lineWidth: m.lw,
+          lineStyle: m.dashed ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: m.labels.join('/'),
+        });
+        priceLines.push(pl);
       }
     }
     $('levelLegend').innerHTML = leg.length ? leg.join('') : '<span style="color:var(--dim)">暂无期权关键位叠加</span>';
+    applyTimeAxisVisibility();
     chart.timeScale().fitContent();
+    const vr = chart.timeScale().getVisibleLogicalRange();
+    if(vr) syncLogicalRange(chart, vr);
     resizeChart();
     renderHud(null);
+    renderIndHud(null);
+    setTimeout(updateEdgePills, 80);
   }
 
   // Unusual Options Flow
@@ -862,38 +1251,130 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
       gexLayout.push({y, h:rowH, bar:b});
     });
 
-    // Helper: y coordinate for a price value
+    // Helper: y coordinate for a price value (clamp out-of-range with edge indicator)
     const kTop = bars[0].k, kBot = bars[bars.length - 1].k;
-    const yOf = px => {
+    const locatePrice = px => {
       if(px == null || isNaN(px) || kTop === kBot) return null;
       const frac = (kTop - px) / (kTop - kBot);
-      if(frac < -0.05 || frac > 1.05) return null;
-      return padT + Math.max(0, Math.min(1, frac)) * plotH;
+      const edge = frac < 0 ? 'top' : (frac > 1 ? 'bot' : null);
+      const y = padT + Math.max(0, Math.min(1, frac)) * plotH;
+      return {y, edge};
     };
 
-    const drawTag = (px, text, stroke, bg, fg, alignRight) => {
-      const y = yOf(px);
-      if(y == null) return;
+    // All 8 key levels with duplicate-strike merging & collision avoidance
+    const rawSpecs = [
+      {px: lv.spot,       label:'现价',     dec:2, stroke:'#111827', bg:'#ffffff', fg:'#111827', side:'right', solid:true},
+      {px: lv.call_wall,  label:'看涨墙',   dec:1, stroke:'#16a34a', bg:'#dcfce7', fg:'#15803d', side:'left',  solid:false},
+      {px: lv.put_wall,   label:'看跌墙',   dec:1, stroke:'#dc2626', bg:'#fee2e2', fg:'#b91c1c', side:'left',  solid:false},
+      {px: lv.zero_gamma, label:'翻转位',   dec:1, stroke:'#2563eb', bg:'#dbeafe', fg:'#1d4ed8', side:'right', solid:false},
+      {px: lv.max_gamma,  label:'最大伽马', dec:1, stroke:'#d97706', bg:'#fef3c7', fg:'#b45309', side:'right', solid:false},
+      {px: lv.resist,     label:'GEX阻力',  dec:1, stroke:'#059669', bg:'#d1fae5', fg:'#047857', side:'left',  solid:false},
+      {px: lv.support,    label:'GEX支撑',  dec:1, stroke:'#e11d48', bg:'#ffe4e6', fg:'#be123c', side:'left',  solid:false},
+      {px: lv.max_pain,   label:'最大痛点', dec:1, stroke:'#7c3aed', bg:'#ede9fe', fg:'#6d28d9', side:'right', solid:false},
+    ];
+
+    // Merge items that land on the exact same strike
+    const mergedTags = [];
+    for(const sp of rawSpecs){
+      if(sp.px == null || isNaN(sp.px)) continue;
+      const num = Number(sp.px);
+      const loc = locatePrice(num);
+      if(!loc) continue;
+      const existing = mergedTags.find(m => Math.abs(m.px - num) < 0.01);
+      if(existing){
+        existing.labels.push(sp.label);
+      }else{
+        mergedTags.push({
+          px: num, dec: sp.dec, y: loc.y, edge: loc.edge,
+          labels: [sp.label], stroke: sp.stroke, bg: sp.bg, fg: sp.fg,
+          side: sp.side, solid: sp.solid,
+        });
+      }
+    }
+
+    // Draw horizontal guide lines first (behind pills)
+    for(const it of mergedTags){
       ctx.save();
-      ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
-      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.font = 'bold 10px -apple-system, sans-serif';
-      const tw = ctx.measureText(text).width + 12;
-      const th = 16;
-      const tx = alignRight ? (W - padR - tw - 2) : (padL + 4);
-      const ty = Math.max(padT, Math.min(H - padB - th, y - th/2));
-      ctx.fillStyle = bg; ctx.strokeStyle = stroke; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.roundRect(tx, ty, tw, th, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = fg; ctx.textAlign = 'left';
-      ctx.fillText(text, tx + 6, ty + 11.5);
+      ctx.strokeStyle = it.stroke;
+      ctx.lineWidth = it.solid ? 1.5 : 1.1;
+      ctx.setLineDash(it.solid ? [] : [4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(padL, it.y);
+      ctx.lineTo(W - padR, it.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Collision-avoidance relaxation per side
+    const th = 16, gap = 3, step = th + gap;
+    const placeColumn = (items, alignRight) => {
+      if(!items.length) return;
+      items.sort((a, b) => a.y - b.y);
+      for(const it of items){
+        it.ty = Math.max(padT, Math.min(H - padB - th, it.y - th / 2));
+      }
+      // Forward pass: push down overlaps
+      for(let i = 1; i < items.length; i++){
+        if(items[i].ty < items[i - 1].ty + step){
+          items[i].ty = items[i - 1].ty + step;
+        }
+      }
+      // Clamp bottom and backward pass: pull up if overflowing bottom
+      const maxTy = H - padB - th;
+      if(items[items.length - 1].ty > maxTy){
+        items[items.length - 1].ty = maxTy;
+        for(let i = items.length - 2; i >= 0; i--){
+          if(items[i].ty > items[i + 1].ty - step){
+            items[i].ty = items[i + 1].ty - step;
+          }
+        }
+      }
+      if(items[0].ty < padT) items[0].ty = padT;
+
+      ctx.save();
+      ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
+      for(const it of items){
+        const prefix = it.edge === 'top' ? '↑ ' : (it.edge === 'bot' ? '↓ ' : '');
+        const text = prefix + it.labels.join('/') + ' ' + fmtPx(it.px, it.dec);
+        const tw = Math.min(plotW * 0.48, ctx.measureText(text).width + 11);
+        const tx = alignRight ? (W - padR - tw - 2) : (padL + 4);
+        const pillMidY = it.ty + th / 2;
+
+        // Subtle leader connector if pill was nudged away from its exact line
+        if(Math.abs(pillMidY - it.y) > 2.5){
+          ctx.save();
+          ctx.strokeStyle = it.stroke;
+          ctx.globalAlpha = 0.65;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          if(alignRight){
+            ctx.moveTo(tx, pillMidY);
+            ctx.lineTo(tx - 6, it.y);
+          }else{
+            ctx.moveTo(tx + tw, pillMidY);
+            ctx.lineTo(tx + tw + 6, it.y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = it.bg;
+        ctx.strokeStyle = it.stroke;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(tx, it.ty, tw, th, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = it.fg;
+        ctx.textAlign = 'left';
+        ctx.fillText(text, tx + 5.5, it.ty + 11.5, tw - 11);
+      }
       ctx.restore();
     };
 
-    drawTag(lv.call_wall,  '看涨墙 ' + fmtPx(lv.call_wall, 1), '#16a34a', '#dcfce7', '#15803d', false);
-    drawTag(lv.put_wall,   '看跌墙 ' + fmtPx(lv.put_wall, 1),  '#dc2626', '#fee2e2', '#b91c1c', false);
-    drawTag(lv.zero_gamma, '翻转位 ' + fmtPx(lv.zero_gamma, 1),'#2563eb', '#dbeafe', '#1d4ed8', true);
-    drawTag(lv.spot,       '现价 ' + fmtPx(lv.spot, 2),        '#111827', '#ffffff', '#111827', true);
+    placeColumn(mergedTags.filter(m => m.side === 'left'), false);
+    placeColumn(mergedTags.filter(m => m.side === 'right'), true);
   }
 
   // GEX hover tooltip
@@ -1238,6 +1719,21 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
     applyLayout();
     if(state.data) renderKline(state.data);
   });
+  $('togFitLvls').addEventListener('click', () => {
+    state.fitLevels = !state.fitLevels;
+    applyLayout();
+    if(state.data) renderKline(state.data);
+  });
+  $('togRsi').addEventListener('click', () => {
+    state.showRsi = !state.showRsi;
+    applyLayout();
+    if(state.data) renderKline(state.data);
+  });
+  $('togKd').addEventListener('click', () => {
+    state.showKd = !state.showKd;
+    applyLayout();
+    if(state.data) renderKline(state.data);
+  });
 
   document.querySelectorAll('.flow-sort').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1276,7 +1772,15 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
       const c = $(btn.dataset.card);
       if(!c) return;
       c.classList.toggle('fullscreen');
-      setTimeout(() => { resizeChart(); drawGex(); }, 40);
+      setTimeout(() => {
+        resizeChart();
+        if(btn.dataset.card === 'card-kline' && chart){
+          chart.timeScale().fitContent();
+          const vr = chart.timeScale().getVisibleLogicalRange();
+          if(vr) syncLogicalRange(chart, vr);
+        }
+        drawGex();
+      }, 50);
     });
   });
 
