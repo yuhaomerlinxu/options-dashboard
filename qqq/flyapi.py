@@ -28,6 +28,7 @@ WIDE_ABS = 0.10
 
 _dlock = threading.Lock()
 _dcache = {}
+_depth_push_err = {'msg': None}
 _pxlock = threading.Lock()
 
 
@@ -83,12 +84,24 @@ def _depths(symbols):
             else:
                 need.append(s)
     if need:
-        try:
-            S._sdk_ctx()  # create the SDK context once, on this thread (concurrent import deadlocks)
-        except Exception:
-            pass
-        with ThreadPoolExecutor(max_workers=16) as ex:
-            res = list(ex.map(_depth_one, need))
+        pushed = None
+        v, err = _bounded(lambda: _depths_push(need), 7.0, 'depth-push')
+        if err is None:
+            pushed = v
+        if pushed is not None:
+            res = [pushed.get(s, (None, None)) for s in need]
+        elif _depth_push_err.get('msg') and ('Too many' in _depth_push_err['msg'] or '301607' in _depth_push_err['msg']):
+            # Rate limited: per-leg depth would hit the same limit and take ~20s.
+            # Use the last known book (even if old) or fall back to last trade price.
+            with _dlock:
+                res = [(_dcache[s][1], _dcache[s][2]) if s in _dcache else (None, None) for s in need]
+        else:
+            try:
+                S._sdk_ctx()  # create the SDK context once, on this thread (concurrent import deadlocks)
+            except Exception:
+                pass
+            with ThreadPoolExecutor(max_workers=16) as ex:
+                res = list(ex.map(_depth_one, need))
         now = time.time()
         with _dlock:
             for s, (b, a) in zip(need, res):
@@ -96,6 +109,341 @@ def _depths(symbols):
                     _dcache[s] = (now, b, a)
                 out[s] = (b, a)
     return out
+
+
+# ---- fast paths (BOT-62): in-process Longbridge SDK first, CLI only as fallback ----
+_sdk_lock = threading.Lock()
+_sdk_state = {'bad_until': 0.0}
+
+
+def _bounded(fn, timeout, label=''):
+    """Run fn in a daemon thread; return (value, err). Never blocks longer than timeout."""
+    box = {}
+    def run():
+        try:
+            box['v'] = fn()
+        except Exception as e:  # noqa: BLE001
+            box['e'] = e
+    th = threading.Thread(target=run, name='fly-' + (label or 'call'), daemon=True)
+    th.start()
+    th.join(timeout)
+    if th.is_alive():
+        return None, TimeoutError('%s 超时 %.0fs' % (label or '请求', timeout))
+    if 'e' in box:
+        return None, box['e']
+    return box.get('v'), None
+
+
+def _sdk_ok():
+    return time.time() >= _sdk_state['bad_until']
+
+
+def _sdk_failed():
+    _sdk_state['bad_until'] = time.time() + 120
+
+
+def _fast(sdk_fn, cli_fn, timeout=8.0, label=''):
+    """Prefer the in-process SDK (≈0.2-1s per call); fall back to the lbsafe CLI."""
+    if _sdk_ok():
+        v, err = _bounded(sdk_fn, timeout, label)
+        if err is None and v is not None:
+            return v
+        if isinstance(err, TimeoutError):
+            _sdk_failed()
+    if label.startswith('optq') and _sdk_ok():
+        # The CLI path takes ~3s per process and 15s+ for a chain; don't burn the
+        # request budget on it when the SDK itself answered with an error.
+        raise RuntimeError('期权报价暂时不可用（长桥限制或网络），请稍后刷新')
+    v, err = _bounded(cli_fn, timeout + 4, label + '-cli')
+    if err is not None:
+        raise err
+    return v
+
+
+def _quote_fast(sym):
+    return _fast(lambda: S._sdk_quote(sym),
+                 lambda: E._cached(('st-q', sym), S._ttl(5, 60), lambda: E._quote(sym)),
+                 6.0, 'quote ' + sym)
+
+
+def _bars_fast(sym):
+    return _fast(lambda: S._sdk_bars(sym),
+                 lambda: E._cached(('st-1m', sym), S._ttl(8, 120), lambda: S._bars(sym, '1m', 500, 1)),
+                 6.0, 'bars ' + sym)
+
+
+def _exps_fast(under):
+    def cli():
+        return E._cached(('st-exps', under), S._ttl(60, 1800), lambda: S._exps(under))
+    v = _fast(lambda: S._sdk_exps(under), cli, 6.0, 'exps ' + under)
+    return list(v or [])
+
+
+def _sdk_option_quotes_checked(under, expiry, spot, window):
+    """Like strategyapi._sdk_option_quotes, but a failed quote batch is retried and
+    raises instead of silently dropping contracts (which left holes in the grid)."""
+    d = datetime.fromisoformat(expiry).date()
+    ctx = S._sdk_ctx()
+    info = ctx.option_chain_info_by_date(under, d) or []
+    picks = []
+    for r in info:
+        if hasattr(r, 'standard') and not r.standard:
+            continue
+        k = float(r.price)
+        if abs(k / spot - 1) > window:
+            continue
+        picks.append(r)
+    cons = []
+    for r in picks:
+        cons.append(r.call_symbol)
+        cons.append(r.put_symbol)
+    rows, ks = [], [float(r.price) for r in picks]
+    for i in range(0, len(cons), 50):
+        part, last_err = None, None
+        for attempt in range(2):
+            try:
+                part = ctx.option_quote(cons[i:i + 50]) or []
+                if part:
+                    break
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+                if 'Too many' in str(e) or '301607' in str(e):
+                    break
+            time.sleep(0.4)
+        if not part:
+            raise RuntimeError('option_quote batch failed: ' + str(last_err or 'empty')[:160])
+        for q in part:
+            iv = float(q.implied_volatility or 0)
+            if iv > 2:
+                iv /= 100.0
+            rows.append({
+                'strike_price': float(q.strike_price),
+                'open_interest': int(q.open_interest or 0),
+                'volume': float(q.volume or 0),
+                'implied_volatility': iv,
+                'direction': str(q.direction or ''),
+                'last': float(q.last_done) if q.last_done is not None else None,
+                'symbol': getattr(q, 'symbol', None),
+            })
+    return rows, ks
+
+
+_oq_lock = threading.Lock()
+_oq_cache = {}   # (under, expiry) -> (ts, spot, window, rows)
+_oq_flight = {}
+OQ_STALE_SEC = 1800.0
+
+
+def _oq_ttl():
+    return 45.0 if S._rth_now() else 600.0
+
+
+def _oq_cached(under, expiry, spot, window):
+    """Cache option-quote rows per underlying/expiry and share one fetch between
+    concurrent callers (Longbridge limits option securities per minute; the SPX
+    proxy and SPY use the same SPY chain). On a rate-limit error serve the last
+    good rows (up to 30 min old) instead of an empty chain."""
+    key = (under, expiry)
+    now = time.time()
+    with _oq_lock:
+        c = _oq_cache.get(key)
+        if c and now - c[0] < _oq_ttl() and c[2] >= window - 1e-9 and abs(c[1] / spot - 1) < 0.004:
+            return c[3], None
+        ev = _oq_flight.get(key)
+        leader = ev is None
+        if leader:
+            ev = threading.Event()
+            _oq_flight[key] = ev
+    if not leader:
+        ev.wait(15)
+        with _oq_lock:
+            c = _oq_cache.get(key)
+        if c and time.time() - c[0] < OQ_STALE_SEC:
+            return c[3], None
+        raise RuntimeError('期权报价仍在加载')
+    try:
+        try:
+            fetch_w = window
+            rows, _ks = _optq_fast(under, expiry, spot, fetch_w)
+            if not rows:
+                raise RuntimeError('期权报价为空')
+            with _oq_lock:
+                _oq_cache[key] = (time.time(), spot, fetch_w, rows)
+            return rows, None
+        except Exception as e:  # noqa: BLE001
+            with _oq_lock:
+                c = _oq_cache.get(key)
+            if c and time.time() - c[0] < OQ_STALE_SEC:
+                return c[3], str(e)[:120]
+            raise
+    finally:
+        with _oq_lock:
+            _oq_flight.pop(key, None)
+        ev.set()
+
+
+def _optq_fast(under, expiry, spot, window):
+    def sdk():
+        return _sdk_option_quotes_checked(under, expiry, spot, window)
+    def cli():
+        return E._cached(('fly-opt', under, expiry), S._ttl(60, 900),
+                         lambda: S._option_quotes(under, expiry, spot, window))
+    return _fast(sdk, cli, 10.0, 'optq ' + under)
+
+
+def _depths_push(symbols, wait=2.5):
+    """Top of book for many options via one depth subscription + realtime_depth.
+
+    Longbridge serialises plain depth() calls (~0.27s each, ~22s for 80 legs);
+    subscribing once and reading the pushed book takes ~3s for 80 legs.
+    Returns dict or None when the SDK path is unavailable.
+    """
+    if not symbols or not _sdk_ok():
+        return None
+    try:
+        from longport.openapi import SubType
+    except Exception:
+        return None
+    try:
+        ctx = S._sdk_ctx()
+    except Exception:
+        _sdk_failed()
+        return None
+    out = {}
+    subscribed = []
+    try:
+        # Symbols already subscribed on this context can be read without a new
+        # subscribe request, which counts against the per-minute option limit.
+        try:
+            active = {s.symbol for s in ctx.subscriptions() if s.sub_types}
+        except Exception:
+            active = set()
+        for i in range(0, len(symbols), 100):
+            part = [x for x in symbols[i:i + 100] if x not in active]
+            if not part:
+                continue
+            try:
+                ctx.subscribe(part, [SubType.Depth])
+            except Exception as e:  # noqa: BLE001
+                # Rate limited: books from an earlier subscription may still be readable.
+                _depth_push_err['msg'] = str(e)[:200]
+            subscribed += part
+        deadline = time.time() + wait
+        pending = list(symbols)
+        while pending:
+            still = []
+            for s in pending:
+                try:
+                    d = ctx.realtime_depth(s)
+                except Exception:
+                    still.append(s)
+                    continue
+                with _pxlock:
+                    bid = _num(str(d.bids[0].price)) if d.bids else None
+                    ask = _num(str(d.asks[0].price)) if d.asks else None
+                if bid is None and ask is None:
+                    still.append(s)
+                else:
+                    out[s] = (bid, ask)
+            if not still or time.time() > deadline:
+                for s in still:
+                    out.setdefault(s, (None, None))
+                break
+            pending = still
+            time.sleep(0.15)
+    except Exception as e:  # noqa: BLE001
+        _depth_push_err['msg'] = str(e)[:200]
+        return None
+    finally:
+        if subscribed:
+            try:
+                ctx.unsubscribe(subscribed, [SubType.Depth])
+            except Exception:
+                pass
+    if not any(b is not None or a is not None for b, a in out.values()):
+        return None
+    return out
+
+
+# ---- local Futu SPXW chain (only where OpenD runs, i.e. the box) ----
+_futu_lock = threading.Lock()
+_futu_cache = {'t': 0.0, 'data': None, 'err': None, 'busy': False}
+FUTU_TTL = 20.0
+FUTU_FAIL_TTL = 60.0
+
+
+def _futu_reason(err):
+    if '无权限' in err or 'permission' in err.lower():
+        return '富途 OpenD 当前无美股期权行情权限'
+    return '富途 SPXW 读取失败：' + err[:120]
+
+
+def _futu_local(spot):
+    """Return (load_spx_chain dict or None, status text). Never blocks > 8s."""
+    try:
+        import futu_spx as F
+    except Exception:
+        return None, '富途模块不可用'
+    if not F.opend_reachable(timeout=0.3):
+        return None, '本机未运行富途 OpenD'
+    now = time.time()
+    with _futu_lock:
+        age = now - _futu_cache['t']
+        if _futu_cache['data'] is not None and age < FUTU_TTL:
+            return _futu_cache['data'], 'ok'
+        if _futu_cache['data'] is None and _futu_cache['err'] and age < FUTU_FAIL_TTL:
+            return None, _futu_cache['err']
+        if _futu_cache['busy']:
+            return None, '富途 SPXW 正在读取'
+        _futu_cache['busy'] = True
+
+    def job():
+        try:
+            d = F.load_spx_chain(spot=float(spot))
+        except Exception as e:  # noqa: BLE001
+            d = {'error': type(e).__name__ + ': ' + str(e)[:160]}
+        ok = bool(d) and not d.get('error') and bool(d.get('quotes'))
+        with _futu_lock:
+            _futu_cache['t'] = time.time()
+            _futu_cache['data'] = d if ok else None
+            _futu_cache['err'] = None if ok else _futu_reason(str((d or {}).get('error') or '无数据'))
+            _futu_cache['busy'] = False
+        return d
+
+    d, err = _bounded(job, 8.0, 'futu')
+    if err is not None:
+        # leave the background job to fill the cache for the next request
+        return None, '富途 SPXW 读取超时'
+    if d and not d.get('error') and d.get('quotes'):
+        return d, 'ok'
+    return None, _futu_reason(str((d or {}).get('error') or '无数据'))
+
+
+def _futu_fly_chain(data):
+    rows = []
+    for q in (data or {}).get('quotes') or []:
+        if q.get('product') != 'SPXW' or q.get('strike') is None or not q.get('expiry'):
+            continue
+        rows.append([q['expiry'], q['strike'], q['cp'], q.get('bid'), q.get('ask'), q.get('last'), q.get('iv')])
+    if not rows:
+        return None
+    return {'source': 'futu-spxw', 'fetched_bj': data.get('fetched_at_bj'), 'quotes': rows}
+
+
+def _futu_estimate(data, spot, bars):
+    """Close estimate from a local Futu chain, same construction as strategyapi."""
+    try:
+        import futu_spx as F
+        by, nused, expiry, exps, levels, iv, profile = S._futu_levels_and_by(spot, bars, data)
+        est = S.blend_close_estimate(spot, levels, by, iv, asof_ts=(bars[-1]['t'] if bars else None),
+                                     scale_note='SPX 期权来自富途 OpenAPI（SPXW/SPX），现价来自长桥 .SPX.US',
+                                     em_close_override=data.get('em_close'))
+        est = S.spx_v2_adjust(est, spot, data, bars, levels)
+        est.update({'symbol': 'SPX', 'expiry': expiry, 'exps': exps, 'n_quotes': nused,
+                    'levels': S._levels_payload(levels), 'chain_source': 'futu'})
+        return est, levels
+    except Exception as e:  # noqa: BLE001
+        return {'error': 'futu estimate: ' + str(e)[:160]}, {}
 
 
 def _leg(q):
@@ -152,15 +500,15 @@ def _price_fly(legs):
 
 
 def _lb_chain(spec, expiry, spot_opt, window):
-    rows, ks = S._cli_or_sdk(
-        lambda: E._cached(('fly-opt', spec['id'], expiry), S._ttl(60, 900),
-                          lambda: S._option_quotes(spec['opt'], expiry, spot_opt, window)),
-        lambda: S._sdk_option_quotes(spec['opt'], expiry, spot_opt, window))
+    rows, _stale = _oq_cached(spec['opt'], expiry, spot_opt, window)
+    ks = []
     base = {}
     for x in rows or []:
         try:
             k = float(x['strike_price'])
-            cp = (x.get('direction') or 'C')[0].upper()
+            ds = str(x.get('direction') or 'C').upper()
+            # SDK rows stringify as 'OPTIONDIRECTION.CALL'; CLI rows say 'Call' / 'C'.
+            cp = 'P' if ('PUT' in ds or ds == 'P') else 'C'
         except (TypeError, ValueError, KeyError):
             continue
         iv = _num(x.get('implied_volatility'))
@@ -215,7 +563,7 @@ def _spxw_chain(snap, expiry):
     return (book, {'expiry': use, 'exps': exps, 'meta': fc}) if book else (None, None)
 
 
-def _spx_estimate_and_levels(expiry):
+def _spx_estimate_and_levels(expiry, allow_slow=True):
     snap = _pushed_snapshot()
     est, levels, src = None, {}, None
     if snap:
@@ -231,7 +579,7 @@ def _spx_estimate_and_levels(expiry):
         for k in ('zero_gamma', 'call_wall', 'put_wall'):
             if levels.get(k) is None and snap.get(k) is not None:
                 levels[k] = snap.get(k)
-    if est is None:
+    if est is None and allow_slow:
         try:
             est = S.close_estimate('SPX', expiry)
             src = 'close_estimate()（无新鲜富途快照）'
@@ -262,15 +610,11 @@ def _refs(est, levels, last):
     return refs
 
 
-def fly_payload(sym='SPX', expiry=None, center=None, wing=None, typ='auto'):
+def _fly_payload_uncached(sym='SPX', expiry=None, center=None, wing=None, typ='auto'):
     spec = S.resolve(sym)
     rth = S._rth_now()
-    q = S._cli_or_sdk(
-        lambda: E._cached(('st-q', spec['bar']), S._ttl(5, 60), lambda: E._quote(spec['bar'])),
-        lambda: S._sdk_quote(spec['bar']))
-    bars = S._cli_or_sdk(
-        lambda: E._cached(('st-1m', spec['bar']), S._ttl(8, 120), lambda: S._bars(spec['bar'], '1m', 500, 1)),
-        lambda: S._sdk_bars(spec['bar']))
+    q = _quote_fast(spec['bar'])
+    bars = _bars_fast(spec['bar']) or []
     last = bars[-1]['c'] if bars else q['last']
     if rth:
         last = q['last']
@@ -279,8 +623,10 @@ def fly_payload(sym='SPX', expiry=None, center=None, wing=None, typ='auto'):
     snap = None
     book = None
     n_ba = 0
+    futu_note = None
+    chain_fetched_bj = None
     if spec['id'] == 'SPX':
-        est, levels, est_src, snap = _spx_estimate_and_levels(expiry)
+        est, levels, est_src, snap = _spx_estimate_and_levels(expiry, allow_slow=False)
         book, info = _spxw_chain(snap, expiry)
         if book:
             chain_kind = 'spxw'
@@ -288,29 +634,49 @@ def fly_payload(sym='SPX', expiry=None, center=None, wing=None, typ='auto'):
             exps = info['exps']
             scale = 1.0
             source_label = '富途 SPXW 期权链（含买卖盘），由本机推送'
+        else:
+            # No fresh pushed Futu chain (Render) — if OpenD runs here (the box), read Futu directly.
+            spot_hint = last
+            fd, futu_note = _futu_local(spot_hint)
+            fc = _futu_fly_chain(fd) if fd else None
+            fb, finfo = _spxw_chain({'fly_chain': fc}, expiry) if fc else (None, None)
+            if fb:
+                chain_kind = 'spxw'
+                book = fb
+                expiry = finfo['expiry']
+                exps = finfo['exps']
+                scale = 1.0
+                source_label = '富途 SPXW 期权链（含买卖盘），本机 OpenD 实时读取'
+                chain_fetched_bj = fc.get('fetched_bj')
+                snap = {'fly_chain': fc}
+                if not est or est.get('error'):
+                    est, levels = _futu_estimate(fd, last, bars)
+                    est_src = '富途 SPXW 本机实时链'
+                futu_note = None
     else:
         est, levels, est_src = None, {}, None
 
     if spec['id'] != 'SPX' or chain_kind is None:
         if spec['scale'] == 'spy':
-            spy = S._cli_or_sdk(
-                lambda: E._cached('st-q-spy', S._ttl(5, 60), lambda: E._quote('SPY.US')),
-                lambda: S._sdk_quote('SPY.US'))
+            spy = _quote_fast('SPY.US')
             scale = last / spy['last']
             spot_opt = spy['last']
         else:
             scale, spot_opt = 1.0, last
-        exps = S._cli_or_sdk(
-            lambda: E._cached(('st-exps', spec['opt']), S._ttl(60, 1800), lambda: S._exps(spec['opt'])),
-            lambda: S._sdk_exps(spec['opt']))
+        exps = _exps_fast(spec['opt'])
         if not expiry or expiry not in exps:
             expiry = exps[0] if exps else None
         if not expiry:
             return {'error': '没有可用的未到期期权', 'symbol': spec['label']}
-        window = 0.06 if spec['id'] == 'QQQ' else 0.05
+        # Only strikes the butterfly grid can use (centres ±10/±8 plus the widest
+        # wing 10, plus a margin). Keeps each load to ~90-110 option quotes so the
+        # Longbridge per-minute option-quote limit is not exhausted.
+        reach_pts = (10 if spec['id'] == 'QQQ' else 8) + 10 + 3
+        window = max(0.02, reach_pts / float(spot_opt))
         book, rows, n_ba = _lb_chain(spec, expiry, spot_opt, window)
         if spec['id'] == 'SPX':
-            source_label = '回退：SPY 期权按 SPX/SPY=%.4f 换算（没有新鲜的富途 SPXW 链推送）' % scale
+            why = futu_note or '没有新鲜的富途 SPXW 链推送'
+            source_label = '回退：SPY 期权按 SPX/SPY=%.4f 换算（%s）' % (scale, why)
             chain_kind = 'spy-proxy'
         else:
             source_label = '长桥 %s 期权：最新成交价 + 买卖盘（depth）' % spec['label']
@@ -332,6 +698,21 @@ def fly_payload(sym='SPX', expiry=None, center=None, wing=None, typ='auto'):
     if chain_kind == 'spxw':
         n_ba = sum(1 for v in book.values() if v.get('bid') is not None and v.get('ask') is not None and v['ask'] > 0)
 
+    if spec['id'] == 'SPX' and chain_kind == 'spy-proxy' and (not est or est.get('error') or not est.get('estimate')):
+        try:
+            by, nused, T0 = S._greeks(rows, spot_opt, expiry, scale)
+            mp = S._max_pain(rows, scale)
+            profile = S._profile(bars, 1.0)
+            lv = S._levels_from(by, last, profile, mp)
+            est = S.blend_close_estimate(last, lv, by, S._atm_iv(by, spot_opt), asof_ts=(bars[-1]['t'] if bars else None),
+                                         scale_note='SPX 模式用 SPY 期权按 SPX/SPY=%.4f 换算' % scale)
+            est['symbol'] = 'SPX'
+            est['expiry'] = expiry
+            est_src = 'blend_close_estimate()（SPY 代理链，无新鲜富途快照）'
+            if not levels:
+                levels = dict(lv)
+        except Exception as e:
+            est = {'error': str(e)[:200]}
     est = est or {}
     target = _num(est.get('estimate')) or last
 
@@ -555,7 +936,8 @@ def fly_payload(sym='SPX', expiry=None, center=None, wing=None, typ='auto'):
         'session': '盘中' if rth else '非盘中：显示上一交易时段收盘时的数据',
         'in_rth': rth,
         'pushed_bj': (snap or {}).get('pushed_bj') if spec['id'] == 'SPX' else None,
-        'chain_fetched_bj': fc_meta.get('fetched_bj'),
+        'chain_fetched_bj': chain_fetched_bj or fc_meta.get('fetched_bj'),
+        'futu_note': futu_note if spec['id'] == 'SPX' else None,
         'tte': tte_lbl,
         'target': round(target, 2),
         'close_estimate': est,
@@ -572,3 +954,53 @@ def fly_payload(sym='SPX', expiry=None, center=None, wing=None, typ='auto'):
         'n_bidask': n_ba,
         'atm_iv': _r(iv, 4),
     }
+
+
+# ---- response cache + singleflight so repeat loads are instant and
+# ---- concurrent requests for the same view share one fetch ----
+_pcache = {}
+_pflight = {}
+_pguard = threading.Lock()
+PAYLOAD_BUDGET = 22.0
+
+
+def fly_payload(sym='SPX', expiry=None, center=None, wing=None, typ='auto'):
+    key = ((sym or 'SPX').upper(), expiry or '', str(center or ''), str(wing or ''), typ or 'auto')
+    ttl = 15.0 if S._rth_now() else 60.0
+    now = time.time()
+    with _pguard:
+        hit = _pcache.get(key)
+        if hit and now - hit[0] < ttl:
+            return hit[1]
+        ev = _pflight.get(key)
+        leader = ev is None
+        if leader:
+            ev = threading.Event()
+            _pflight[key] = ev
+    if not leader:
+        ev.wait(PAYLOAD_BUDGET)
+        with _pguard:
+            hit = _pcache.get(key)
+        if hit:
+            return hit[1]
+        return {'error': '期权链仍在加载，请稍后点「刷新」重试', 'symbol': key[0]}
+    try:
+        res, err = _bounded(lambda: _fly_payload_uncached(sym, expiry, center, wing, typ),
+                            PAYLOAD_BUDGET, 'fly')
+        if err is not None:
+            with _pguard:
+                hit = _pcache.get(key)
+            if hit and time.time() - hit[0] < 900:
+                stale = dict(hit[1])
+                stale['stale'] = True
+                return stale
+            msg = '加载超时，请稍后点「刷新」重试' if isinstance(err, TimeoutError) else ('加载失败：' + str(err)[:200])
+            return {'error': msg, 'symbol': key[0]}
+        if isinstance(res, dict) and not res.get('error'):
+            with _pguard:
+                _pcache[key] = (time.time(), res)
+        return res
+    finally:
+        with _pguard:
+            _pflight.pop(key, None)
+        ev.set()

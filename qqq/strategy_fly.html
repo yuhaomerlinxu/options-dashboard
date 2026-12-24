@@ -81,7 +81,7 @@ nav.bot a{margin-right:12px}
     <button id="rf">刷新</button>
     <span class="s" id="meta" style="font-size:12px"></span>
   </div>
-  <div id="load">正在加载期权链与买卖盘…<br><span class="s">SPY / QQQ 第一次加载要逐个读取各腿买卖盘，可能需要约 1 分钟；之后会快很多。</span></div>
+  <div id="load">正在加载期权链与买卖盘…<br><span class="s">第一次加载通常几秒，之后会快很多。</span></div>
   <div id="app" style="display:none">
     <div class="src" id="src"></div>
     <div class="stats" id="stats"></div>
@@ -131,6 +131,7 @@ nav.bot a{margin-right:12px}
 <a href="/qqq">QQQ实时</a>
 <a href="/strategy?symbol=QQQ">策略雷达</a>
 <a href="/strategy/fly?symbol=SPX" style="color:#fff">蝶式雷达</a>
+<a href="/quant">量化看板</a>
 <a href="/spx/recap5">SPY/SPX 5分钟复盘</a>
 <a href="/funds">对冲基金</a>
 </nav>
@@ -314,16 +315,24 @@ function render(d){
 async function load(){
   if(loading) return; loading=true; t0=Date.now();
   const tick=setInterval(()=>{ if(loading && $('app').style.display==='none'){ $('load').firstChild.textContent='正在加载期权链与买卖盘… '+Math.round((Date.now()-t0)/1000)+' 秒'; } },1000);
+  const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+  const killer=setTimeout(()=>{ if(ctl) ctl.abort(); },30000);
   try{
     const p=new URLSearchParams({symbol:SYM});
     if($('exp').value) p.set('expiry',$('exp').value);
     p.set('typ',$('typ').value||'C');
     if(SEL){ p.set('center',SEL.center); p.set('wing',SEL.wing); }
-    const resp=await fetch('/strategy/fly/data?'+p,{cache:'no-store'});
+    const resp=await fetch('/strategy/fly/data?'+p,{cache:'no-store', signal: ctl?ctl.signal:undefined});
+    if(!resp.ok) throw new Error('HTTP '+resp.status);
     const d=await resp.json();
-    DATA=d; render(d);
-  }catch(e){ if(!DATA){ $('load').style.display='block'; $('load').textContent='加载失败：'+e; } }
-  finally{ loading=false; clearInterval(tick); }
+    if(d && d.error && DATA && !DATA.error){ $('meta').textContent='刷新失败：'+d.error+'（仍显示上一次数据）'; }
+    else { DATA=d; render(d); }
+  }catch(e){
+    const msg=(e && e.name==='AbortError')?'请求超时（30 秒），请点「刷新」重试':'加载失败：'+e;
+    if(!DATA || DATA.error){ $('load').style.display='block'; $('app').style.display='none'; $('load').textContent=msg; }
+    else { $('meta').textContent=msg+'（仍显示上一次数据）'; }
+  }
+  finally{ loading=false; clearTimeout(killer); clearInterval(tick); }
 }
 $('grid').onclick=e=>{
   const td=e.target.closest('td'); if(!td||!td.dataset.c) return;
