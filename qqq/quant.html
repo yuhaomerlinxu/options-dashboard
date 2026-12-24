@@ -1,0 +1,1292 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>量化看板 · QQQ / SPY / SPX 实时期权量化</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111827'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fff' font-size='18' font-family='sans-serif' font-weight='800'%3E%E2%88%9E%3C/text%3E%3C/svg%3E">
+<script src="/qqq/static/lwc.js"></script>
+<style>
+:root{
+  --bg:#f3f5f8;
+  --card:#ffffff;
+  --card-alt:#f8fafc;
+  --line:#e5e7eb;
+  --line-soft:#f1f5f9;
+  --ink:#111827;
+  --ink2:#374151;
+  --muted:#6b7280;
+  --dim:#9ca3af;
+  --green:#16a34a;
+  --green-soft:#dcfce7;
+  --green-bd:#86efac;
+  --red:#dc2626;
+  --red-soft:#fee2e2;
+  --red-bd:#fca5a5;
+  --blue:#2563eb;
+  --blue-soft:#dbeafe;
+  --blue-bd:#93c5fd;
+  --indigo:#4f46e5;
+  --amber:#d97706;
+  --amber-soft:#fef3c7;
+  --purple:#7c3aed;
+  --mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:13px;-webkit-font-smoothing:antialiased}
+button,select,input{font-family:inherit;font-size:inherit;color:inherit}
+
+/* Top Bar */
+.topbar{
+  position:sticky;top:0;z-index:40;height:48px;background:#fff;
+  border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 12px;gap:10px;
+}
+.tb-left,.tb-mid,.tb-right{display:flex;align-items:center;gap:8px;min-width:0}
+.brand{display:flex;align-items:center;gap:7px;font-weight:700;font-size:14.5px;color:var(--ink);text-decoration:none;white-space:nowrap;padding-right:6px}
+.brand-logo{
+  width:24px;height:24px;border-radius:6px;background:#111827;color:#fff;
+  display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;letter-spacing:-1px;
+}
+.sym-strip{display:flex;align-items:center;gap:4px;background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--line)}
+.sym-btn{
+  border:none;background:transparent;padding:4px 9px;border-radius:6px;cursor:pointer;
+  display:flex;align-items:center;gap:6px;white-space:nowrap;transition:all .12s;
+}
+.sym-btn:hover{background:rgba(255,255,255,.7)}
+.sym-btn.active{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.07);font-weight:600}
+.sym-btn .sn{font-weight:700;font-size:12.5px}
+.sym-btn .sp{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+.sym-btn .sc{font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums}
+.sym-btn .st{font-size:10.5px;color:var(--dim);display:none}
+.sym-btn.active .st{display:inline}
+
+.tf-group{display:flex;align-items:center;background:var(--bg);padding:2px;border-radius:8px;border:1px solid var(--line)}
+.tf-btn{
+  border:none;background:transparent;padding:4px 8px;border-radius:6px;cursor:pointer;
+  font-size:12px;color:var(--muted);font-weight:500;transition:all .12s;
+}
+.tf-btn:hover{color:var(--ink)}
+.tf-btn.active{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;
+  font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--card-alt);color:var(--ink2);white-space:nowrap;
+}
+.pill.live{background:var(--green-soft);border-color:var(--green-bd);color:var(--green)}
+.pill.warn{background:var(--amber-soft);border-color:#fcd34d;color:#92400e}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+.ic-btn{
+  height:30px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:#fff;
+  cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink2);
+  transition:background .12s;white-space:nowrap;
+}
+.ic-btn:hover{background:var(--card-alt)}
+.ic-btn.on{border-color:var(--green-bd);background:var(--green-soft);color:var(--green);font-weight:600}
+.exp-sel{
+  height:30px;padding:0 7px;border-radius:7px;border:1px solid var(--line);background:#fff;
+  font-size:11.5px;font-family:var(--mono);color:var(--ink2);cursor:pointer;
+}
+
+/* Main App Shell */
+.shell{display:flex;min-height:calc(100vh - 48px)}
+
+/* Collapsible Left Sidebar */
+.sidebar{
+  width:206px;flex:0 0 206px;background:#fff;border-right:1px solid var(--line);
+  display:flex;flex-direction:column;justify-content:space-between;
+  transition:width .18s ease,flex-basis .18s ease;overflow:hidden;
+}
+.sidebar.collapsed{width:0;flex-basis:0;border-right:none}
+.sb-inner{padding:10px 8px;overflow-y:auto;flex:1}
+.sb-head{display:flex;align-items:center;justify-content:space-between;padding:2px 8px 8px;color:var(--muted);font-size:11.5px;font-weight:600}
+.sb-sec{margin-top:10px}
+.sb-sec-title{font-size:11px;color:var(--dim);font-weight:600;padding:4px 8px;letter-spacing:.02em}
+.sb-item{
+  width:100%;border:none;background:transparent;padding:7px 8px;border-radius:7px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;
+  color:var(--ink2);font-size:12.5px;text-align:left;transition:background .12s;text-decoration:none;
+}
+.sb-item:hover{background:var(--bg)}
+.sb-item .lhs{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-item .ico{width:16px;text-align:center;color:var(--muted);font-size:13px;flex-shrink:0}
+.sb-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;border:1.5px solid var(--green);background:transparent}
+.sb-item.on .sb-dot{background:var(--green)}
+.sb-item.on{color:var(--ink);font-weight:500}
+.sb-foot{
+  border-top:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;justify-content:space-between;
+  font-size:11.5px;color:var(--muted);
+}
+
+/* Workspace Grid */
+.workspace{flex:1;min-width:0;padding:10px;display:flex;flex-direction:column;gap:10px}
+.banner{
+  display:none;padding:7px 11px;border-radius:8px;font-size:12px;
+  background:#fffbeb;border:1px solid #fde68a;color:#92400e;align-items:center;justify-content:space-between;gap:8px;
+}
+.banner.show{display:flex}
+.grid{
+  display:grid;
+  grid-template-columns:minmax(0,1.32fr) minmax(0,1fr) minmax(0,1.06fr);
+  gap:10px;
+  align-items:stretch;
+}
+
+/* Cards */
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:10px;
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;
+  box-shadow:0 1px 2px rgba(15,23,42,.03);
+}
+.card.hidden{display:none}
+.card.fullscreen{
+  position:fixed;inset:54px 12px 12px 12px;z-index:50;height:auto !important;max-height:none !important;
+  box-shadow:0 20px 50px rgba(15,23,42,.22);
+}
+.card-hdr{
+  min-height:36px;padding:6px 10px;border-bottom:1px solid var(--line-soft);
+  display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
+  background:#fff;
+}
+.card-title{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;color:var(--ink)}
+.card-tools{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.chip{
+  border:1px solid var(--line);background:var(--card-alt);color:var(--muted);
+  padding:2px 7px;border-radius:5px;font-size:11px;cursor:pointer;font-weight:500;
+}
+.chip.active{background:#111827;border-color:#111827;color:#fff}
+.chip.green{background:var(--green-soft);border-color:var(--green-bd);color:var(--green)}
+.chip.plain{cursor:default}
+.mini-btn{
+  width:24px;height:24px;border-radius:5px;border:1px solid transparent;background:transparent;
+  cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;font-size:12px;
+}
+.mini-btn:hover{background:var(--bg);color:var(--ink)}
+.card-body{padding:8px 10px;flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+
+/* K-line Panel */
+.kline-card{min-height:430px}
+.ohlc-hud{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-family:var(--mono);
+  font-size:11px;color:var(--ink2);padding:0 2px 6px;font-variant-numeric:tabular-nums;
+}
+.ohlc-hud b{font-weight:600}
+.ma5{color:#f59e0b}.ma10{color:#3b82f6}.ma20{color:#8b5cf6}
+#klineWrap{flex:1;min-height:310px;width:100%;position:relative}
+.level-legend{
+  display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-top:6px;
+  border-top:1px solid var(--line-soft);font-size:11px;font-family:var(--mono);
+}
+.leg-item{display:inline-flex;align-items:center;gap:4px}
+.leg-dash{width:14px;height:0;border-top:1.5px dashed currentColor}
+
+/* Unusual Options Flow Panel */
+.flow-card{min-height:430px;max-height:470px}
+.flow-summary{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:5px 8px;background:var(--card-alt);border:1px solid var(--line-soft);border-radius:7px;
+  margin-bottom:6px;font-size:11.5px;font-family:var(--mono);font-variant-numeric:tabular-nums;
+}
+.flow-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding-right:2px}
+.flow-row{
+  display:grid;grid-template-columns:54px minmax(0,1fr) 76px;gap:8px;align-items:center;
+  padding:6px 8px;border:1px solid var(--line-soft);border-radius:7px;background:#fff;
+  transition:background .1s;
+}
+.flow-row:hover{background:var(--card-alt)}
+.flow-meta{font-family:var(--mono);font-size:10.5px;color:var(--muted);line-height:1.35}
+.flow-main{min-width:0}
+.flow-top{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink)}
+.cp-tag{
+  display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:4px;
+  font-size:10.5px;font-weight:800;font-family:var(--mono);
+}
+.cp-c{background:var(--green-soft);color:var(--green)}
+.cp-p{background:var(--red-soft);color:var(--red)}
+.flow-sub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:2px;display:flex;gap:7px;flex-wrap:wrap}
+.flow-rhs{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.flow-vol{font-size:13px;font-weight:700}
+.flow-ratio{font-size:10.5px;color:var(--muted);margin-top:1px}
+.flow-ratio.hot{color:#b45309;font-weight:700}
+
+/* GEX Heatmap Panel */
+.gex-card{min-height:430px;max-height:470px}
+.gex-canvas-wrap{flex:1;min-height:330px;position:relative;overflow:hidden}
+#gexCanvas{width:100%;height:100%;display:block}
+.gex-tip{
+  position:absolute;pointer-events:none;display:none;z-index:20;
+  background:rgba(17,24,39,.94);color:#fff;padding:7px 9px;border-radius:7px;
+  font-size:11px;font-family:var(--mono);line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.18);
+  white-space:nowrap;
+}
+.gex-scale{
+  display:flex;align-items:center;gap:8px;padding-top:6px;border-top:1px solid var(--line-soft);
+  font-family:var(--mono);font-size:10.5px;color:var(--muted);
+}
+.gex-grad{flex:1;height:6px;border-radius:999px;background:linear-gradient(90deg,#ef4444 0%,#f3f4f6 50%,#16a34a 100%)}
+
+/* GEX Key Levels Panel */
+.levels-card{min-height:350px}
+.lvl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.lvl-box{
+  border:1px solid var(--line-soft);background:var(--card-alt);border-radius:8px;padding:7px 9px;
+}
+.lvl-k{font-size:11px;color:var(--muted);display:flex;align-items:center;justify-content:space-between}
+.lvl-v{font-family:var(--mono);font-size:15px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.lvl-d{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:1px}
+.lvl-table{width:100%;border-collapse:collapse;font-size:11.5px;font-family:var(--mono)}
+.lvl-table td{padding:5px 4px;border-top:1px solid var(--line-soft)}
+.lvl-table td:last-child{text-align:right;font-weight:600}
+
+/* IV Radar Panel */
+.radar-card{min-height:350px;max-height:410px}
+.radar-search{
+  width:100%;height:30px;padding:0 9px;border-radius:7px;border:1px solid var(--line);
+  background:var(--card-alt);font-size:12px;margin-bottom:6px;outline:none;
+}
+.radar-search:focus{border-color:#93c5fd;background:#fff}
+.radar-scroll{flex:1;overflow-y:auto}
+.radar-tbl{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+.radar-tbl th{
+  position:sticky;top:0;background:#fff;z-index:2;text-align:left;padding:4px 5px;
+  font-size:10.5px;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line);
+}
+.radar-tbl th.r,.radar-tbl td.r{text-align:right;font-family:var(--mono)}
+.radar-tbl td{padding:5px 5px;border-bottom:1px solid var(--line-soft)}
+.radar-tbl tr.grp td{background:var(--card-alt);font-size:10.5px;font-weight:700;color:var(--muted);padding:4px 6px}
+.radar-tbl tr.clickable{cursor:pointer}
+.radar-tbl tr.clickable:hover{background:#eff6ff}
+.radar-tbl tr.sel{background:#eff6ff;font-weight:700}
+.bar-track{width:64px;height:6px;border-radius:999px;background:#e5e7eb;overflow:hidden;display:inline-block;vertical-align:middle}
+.bar-fill{height:100%;border-radius:999px;background:#3b82f6}
+
+/* Bottom-Right Volatility Cards + IV Smile */
+.vol-card{min-height:350px}
+.kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.kpi{
+  border:1px solid var(--line-soft);border-radius:8px;padding:7px 7px 5px;background:#fff;
+  display:flex;flex-direction:column;justify-content:space-between;min-width:0;
+}
+.kpi-top{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:var(--muted);gap:3px;white-space:nowrap}
+.kpi-chg{font-family:var(--mono);font-size:10.5px;font-weight:700}
+.kpi-val{font-family:var(--mono);font-size:14.5px;font-weight:800;margin:2px 0;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-sub{font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-spark{width:100%;height:22px;margin-top:3px;display:block}
+.smile-wrap{flex:1;min-height:170px;display:flex;flex-direction:column;border-top:1px solid var(--line-soft);padding-top:6px}
+.smile-hdr{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--ink2);margin-bottom:4px}
+#smileSvg{width:100%;flex:1;min-height:135px;display:block}
+.wall-pills{display:flex;flex-wrap:wrap;gap:6px;padding-top:5px;border-top:1px solid var(--line-soft);font-family:var(--mono);font-size:10.5px}
+.wp{padding:2px 6px;border-radius:5px;font-weight:600}
+.wp-g{background:var(--green-soft);color:var(--green)}
+.wp-r{background:var(--red-soft);color:var(--red)}
+.wp-b{background:var(--blue-soft);color:var(--blue)}
+.wp-a{background:var(--amber-soft);color:#b45309}
+
+.up{color:var(--green)}.dn{color:var(--red)}.flat{color:var(--muted)}
+.empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:12px;padding:18px;text-align:center}
+
+/* Responsive */
+@media (max-width: 1200px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kline-card{grid-column:span 2}
+}
+@media (max-width: 820px){
+  .topbar{height:auto;flex-wrap:wrap;padding:6px 8px}
+  .sidebar{position:fixed;left:0;top:48px;bottom:0;z-index:45;box-shadow:0 12px 30px rgba(0,0,0,.15)}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .kline-card{grid-column:span 1}
+  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-left">
+    <button id="sbToggle" class="ic-btn" type="button" title="展开/收起侧边栏">☰</button>
+    <a class="brand" href="/quant"><span class="brand-logo">∞</span><span>量化看板</span></a>
+    <div class="sym-strip" id="symStrip">
+      <button class="sym-btn active" data-sym="QQQ"><span class="sn">QQQ</span><span class="sp">--</span><span class="sc flat">--</span><span class="st"></span></button>
+      <button class="sym-btn" data-sym="SPY"><span class="sn">SPY</span><span class="sp">--</span><span class="sc flat">--</span><span class="st"></span></button>
+      <button class="sym-btn" data-sym="SPX"><span class="sn">SPX</span><span class="sp">--</span><span class="sc flat">--</span><span class="st"></span></button>
+    </div>
+  </div>
+
+  <div class="tb-mid">
+    <div class="tf-group" id="tfGroup">
+      <button class="tf-btn" data-tf="1m">1m</button>
+      <button class="tf-btn active" data-tf="5m">5m</button>
+      <button class="tf-btn" data-tf="15m">15m</button>
+      <button class="tf-btn" data-tf="30m">30m</button>
+      <button class="tf-btn" data-tf="1h">1h</button>
+      <button class="tf-btn" data-tf="1D">1D</button>
+    </div>
+  </div>
+
+  <div class="tb-right">
+    <select id="expSel" class="exp-sel" title="期权到期日"></select>
+    <span id="phasePill" class="pill"><span class="dot"></span><span id="phaseTxt">加载中</span></span>
+    <span id="updBadge" class="pill" title="北京时间更新时间">--:--:--</span>
+    <button id="autoBtn" class="ic-btn on" type="button">● 自动</button>
+    <button id="refBtn" class="ic-btn" type="button">↻ 刷新</button>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-inner">
+      <div class="sb-head"><span>卡片</span><span id="activeCnt">7</span></div>
+
+      <div class="sb-sec">
+        <div class="sb-sec-title">图表</div>
+        <button class="sb-item on" data-panel="kline"><span class="lhs"><span class="ico">▤</span>K线</span><span class="sb-dot"></span></button>
+        <button class="sb-item on" data-panel="volsub"><span class="lhs"><span class="ico">▥</span>成交量 · 副图</span><span class="sb-dot"></span></button>
+        <button class="sb-item on" data-panel="gex"><span class="lhs"><span class="ico">▦</span>有效 Gamma 热力图</span><span class="sb-dot"></span></button>
+        <button class="sb-item on" data-panel="vol"><span class="lhs"><span class="ico">∿</span>隐含波动率</span><span class="sb-dot"></span></button>
+        <button class="sb-item on" data-panel="smile"><span class="lhs"><span class="ico">◠</span>隐含波动率微笑</span><span class="sb-dot"></span></button>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-sec-title">期权与资金流</div>
+        <button class="sb-item on" data-panel="flow"><span class="lhs"><span class="ico">☆</span>期权异动</span><span class="sb-dot"></span></button>
+        <button class="sb-item on" data-panel="levels"><span class="lhs"><span class="ico">◎</span>GEX 关键价位</span><span class="sb-dot"></span></button>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-sec-title">市场</div>
+        <button class="sb-item on" data-panel="radar"><span class="lhs"><span class="ico">⌖</span>IV 雷达</span><span class="sb-dot"></span></button>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-sec-title">其他页面</div>
+        <a class="sb-item" href="/cockpit"><span class="lhs"><span class="ico">↗</span>实时驾驶舱</span></a>
+        <a class="sb-item" href="/live5"><span class="lhs"><span class="ico">↗</span>5分信号实时</span></a>
+        <a class="sb-item" href="/qqq"><span class="lhs"><span class="ico">↗</span>QQQ 实时</span></a>
+        <a class="sb-item" href="/strategy?symbol=QQQ"><span class="lhs"><span class="ico">↗</span>策略雷达</span></a>
+        <a class="sb-item" href="/strategy/fly?symbol=SPX"><span class="lhs"><span class="ico">↗</span>蝶式雷达</span></a>
+        <a class="sb-item" href="/"><span class="lhs"><span class="ico">↗</span>期权看板</span></a>
+      </div>
+    </div>
+
+    <div class="sb-foot">
+      <button id="resetLayout" class="chip" type="button">重置布局</button>
+      <button id="sbCollapse" class="mini-btn" type="button" title="收起侧边栏">«</button>
+    </div>
+  </aside>
+
+  <main class="workspace">
+    <div id="proxyBanner" class="banner"></div>
+
+    <div class="grid" id="mainGrid">
+      <!-- 1. K线 + 成交量副图 -->
+      <section class="card kline-card" id="card-kline">
+        <div class="card-hdr">
+          <div class="card-title">
+            <span>▤ K线</span>
+            <span id="klineSrc" class="chip plain">--</span>
+          </div>
+          <div class="card-tools">
+            <button id="togVol" class="chip active" type="button">成交量</button>
+            <button id="togMA" class="chip active" type="button">MA</button>
+            <button id="togLvls" class="chip active" type="button">关键位</button>
+            <button class="mini-btn fs-btn" data-card="card-kline" type="button" title="全屏">⛶</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="ohlc-hud" id="ohlcHud">加载 K 线中…</div>
+          <div id="klineWrap"></div>
+          <div class="level-legend" id="levelLegend"></div>
+        </div>
+      </section>
+
+      <!-- 2. 期权异动 -->
+      <section class="card flow-card" id="card-flow">
+        <div class="card-hdr">
+          <div class="card-title">
+            <span>☆ 期权异动</span>
+            <span id="flowBasis" class="chip plain">实时期权链</span>
+          </div>
+          <div class="card-tools">
+            <button class="chip active flow-sort" data-sort="volume" type="button">成交量</button>
+            <button class="chip flow-sort" data-sort="vol_oi" type="button">Vol/OI</button>
+            <button class="chip flow-sort" data-sort="notional" type="button">名义</button>
+            <button class="mini-btn fs-btn" data-card="card-flow" type="button" title="全屏">⛶</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="flow-summary" id="flowSummary">加载期权链中…</div>
+          <div class="flow-list" id="flowList"><div class="empty">加载中…</div></div>
+        </div>
+      </section>
+
+      <!-- 3. 有效 Gamma 热力图 -->
+      <section class="card gex-card" id="card-gex">
+        <div class="card-hdr">
+          <div class="card-title">
+            <span>▦ 有效 Gamma 热力图</span>
+            <span id="gexExp" class="chip plain">--</span>
+          </div>
+          <div class="card-tools">
+            <button class="chip active gex-mode" data-mode="gex_oi" type="button">GEX(OI)</button>
+            <button class="chip gex-mode" data-mode="gex_vol" type="button">GEX(Vol)</button>
+            <button class="chip gex-mode" data-mode="dex" type="button">DEX</button>
+            <button class="mini-btn fs-btn" data-card="card-gex" type="button" title="全屏">⛶</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="gex-canvas-wrap" id="gexWrap">
+            <canvas id="gexCanvas"></canvas>
+            <div class="gex-tip" id="gexTip"></div>
+          </div>
+          <div class="gex-scale">
+            <span id="gexMinLbl">--</span>
+            <div class="gex-grad"></div>
+            <span id="gexMaxLbl">--</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. GEX 关键价位 -->
+      <section class="card levels-card" id="card-levels">
+        <div class="card-hdr">
+          <div class="card-title">
+            <span>◎ GEX 关键价位</span>
+            <span id="lvlSrc" class="chip plain">--</span>
+          </div>
+          <div class="card-tools">
+            <button class="mini-btn fs-btn" data-card="card-levels" type="button" title="全屏">⛶</button>
+          </div>
+        </div>
+        <div class="card-body" id="levelsBody"><div class="empty">加载中…</div></div>
+      </section>
+
+      <!-- 5. IV 雷达 -->
+      <section class="card radar-card" id="card-radar">
+        <div class="card-hdr">
+          <div class="card-title">
+            <span>⌖ IV 雷达</span>
+            <span id="radarUpd" class="chip plain">--</span>
+          </div>
+          <div class="card-tools">
+            <button class="mini-btn fs-btn" data-card="card-radar" type="button" title="全屏">⛶</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <input id="radarSearch" class="radar-search" type="text" placeholder="搜索代码 (QQQ, SPY, NVDA...)">
+          <div class="radar-scroll">
+            <table class="radar-tbl">
+              <thead><tr><th>代码</th><th class="r">现价</th><th class="r">涨跌</th><th class="r">ATM IV</th><th class="r">20D HV</th><th class="r">IV 水平</th></tr></thead>
+              <tbody id="radarBody"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. 隐含波动率 & IV 微笑 -->
+      <section class="card vol-card" id="card-vol">
+        <div class="card-hdr">
+          <div class="card-title">
+            <span>∿ 隐含波动率 & 微笑</span>
+            <span id="volExp" class="chip plain">--</span>
+          </div>
+          <div class="card-tools">
+            <button class="mini-btn fs-btn" data-card="card-vol" type="button" title="全屏">⛶</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="kpi-strip" id="kpiStrip"></div>
+          <div class="smile-wrap" id="smileWrap">
+            <div class="smile-hdr">
+              <span>隐含波动率微笑 (Call 绿 / Put 红)</span>
+              <span id="smileRange" style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">--</span>
+            </div>
+            <svg id="smileSvg" viewBox="0 0 420 145" preserveAspectRatio="none"></svg>
+            <div class="wall-pills" id="wallPills"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+(function(){
+  const qs = new URLSearchParams(location.search);
+  const DEFAULT_PANELS = {kline:true, volsub:true, gex:true, vol:true, smile:true, flow:true, levels:true, radar:true};
+  const LS_KEY = 'quant_dashboard_prefs_v1';
+
+  function loadPrefs(){
+    try{
+      const p = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
+      return {
+        panels: Object.assign({}, DEFAULT_PANELS, p.panels || {}),
+        sidebarCollapsed: !!p.sidebarCollapsed,
+        showMA: p.showMA !== false,
+        showLevels: p.showLevels !== false,
+      };
+    }catch(e){
+      return {panels:Object.assign({}, DEFAULT_PANELS), sidebarCollapsed:false, showMA:true, showLevels:true};
+    }
+  }
+  function savePrefs(){
+    try{
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        panels: state.panels,
+        sidebarCollapsed: state.sidebarCollapsed,
+        showMA: state.showMA,
+        showLevels: state.showLevels,
+      }));
+    }catch(e){}
+  }
+
+  const prefs = loadPrefs();
+  const state = {
+    sym: (qs.get('symbol') || qs.get('s') || 'QQQ').toUpperCase(),
+    tf: qs.get('tf') || '5m',
+    expiry: '',
+    auto: true,
+    flowSort: 'volume',
+    gexMode: 'gex_oi',
+    radarFilter: '',
+    panels: prefs.panels,
+    sidebarCollapsed: prefs.sidebarCollapsed,
+    showMA: prefs.showMA,
+    showLevels: prefs.showLevels,
+    data: null,
+    timer: null,
+    loading: false,
+  };
+  if(!['QQQ','SPY','SPX'].includes(state.sym)) state.sym = 'QQQ';
+  if(!['1m','5m','15m','30m','1h','1D'].includes(state.tf)) state.tf = '5m';
+
+  const $ = id => document.getElementById(id);
+
+  // Format helpers
+  const fmtPx = (v, d=2) => (v == null || isNaN(v)) ? '--' : Number(v).toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
+  const fmtPct = (v, sign=true) => (v == null || isNaN(v)) ? '--' : ((sign && v > 0 ? '+' : '') + Number(v).toFixed(2) + '%');
+  const fmtInt = v => (v == null || isNaN(v)) ? '--' : Math.round(Number(v)).toLocaleString('en-US');
+  const fmtMoney = v => {
+    if(v == null || isNaN(v)) return '--';
+    const a = Math.abs(v), s = v < 0 ? '-' : '';
+    if(a >= 1e9) return s + '$' + (a/1e9).toFixed(2) + 'B';
+    if(a >= 1e6) return s + '$' + (a/1e6).toFixed(1) + 'M';
+    if(a >= 1e3) return s + '$' + (a/1e3).toFixed(1) + 'K';
+    return s + '$' + a.toFixed(0);
+  };
+  const fmtGex = v => {
+    if(v == null || isNaN(v)) return '--';
+    const a = Math.abs(v), s = v < 0 ? '-$' : '+$';
+    if(a >= 1e9) return s + (a/1e9).toFixed(2) + 'B';
+    if(a >= 1e6) return s + (a/1e6).toFixed(1) + 'M';
+    if(a >= 1e3) return s + (a/1e3).toFixed(0) + 'K';
+    return s + a.toFixed(0);
+  };
+  const clsChg = v => (v == null || isNaN(v) || Number(v) === 0) ? 'flat' : (Number(v) > 0 ? 'up' : 'dn');
+
+  // Panel visibility & Sidebar
+  function applyLayout(){
+    $('sidebar').classList.toggle('collapsed', state.sidebarCollapsed);
+    $('card-kline').classList.toggle('hidden', !state.panels.kline);
+    $('card-flow').classList.toggle('hidden', !state.panels.flow);
+    $('card-gex').classList.toggle('hidden', !state.panels.gex);
+    $('card-levels').classList.toggle('hidden', !state.panels.levels);
+    $('card-radar').classList.toggle('hidden', !state.panels.radar);
+    const showVolCard = state.panels.vol || state.panels.smile;
+    $('card-vol').classList.toggle('hidden', !showVolCard);
+    $('kpiStrip').style.display = state.panels.vol ? 'grid' : 'none';
+    $('smileWrap').style.display = state.panels.smile ? 'flex' : 'none';
+
+    $('togVol').classList.toggle('active', !!state.panels.volsub);
+    $('togMA').classList.toggle('active', !!state.showMA);
+    $('togLvls').classList.toggle('active', !!state.showLevels);
+
+    let cnt = 0;
+    document.querySelectorAll('.sb-item[data-panel]').forEach(btn => {
+      const k = btn.dataset.panel;
+      const on = !!state.panels[k];
+      btn.classList.toggle('on', on);
+      if(on) cnt++;
+    });
+    $('activeCnt').textContent = cnt;
+    savePrefs();
+    setTimeout(() => { resizeChart(); drawGex(); }, 40);
+  }
+
+  // Lightweight Charts setup
+  let chart = null, candleSer = null, volSer = null, ma5Ser = null, ma10Ser = null, ma20Ser = null;
+  let priceLines = [];
+  let barMap = new Map();
+
+  function initChart(){
+    const el = $('klineWrap');
+    if(chart || !window.LightweightCharts) return;
+    chart = LightweightCharts.createChart(el, {
+      layout: { background:{type:'solid', color:'#ffffff'}, textColor:'#4b5563', fontFamily:'var(--mono)', fontSize:11 },
+      grid: { vertLines:{color:'#f1f5f9'}, horzLines:{color:'#f1f5f9'} },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { borderColor:'#e5e7eb', scaleMargins:{top:0.08, bottom:0.22} },
+      timeScale: { borderColor:'#e5e7eb', timeVisible:true, secondsVisible:false },
+      localization: {
+        timeFormatter: ts => {
+          const d = new Date(ts * 1000);
+          return d.toLocaleString('en-US', {timeZone:'America/New_York', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false});
+        }
+      }
+    });
+    candleSer = chart.addCandlestickSeries({
+      upColor:'#16a34a', downColor:'#dc2626', borderUpColor:'#16a34a', borderDownColor:'#dc2626',
+      wickUpColor:'#16a34a', wickDownColor:'#dc2626',
+    });
+    volSer = chart.addHistogramSeries({
+      priceFormat:{type:'volume'}, priceScaleId:'vol',
+    });
+    chart.priceScale('vol').applyOptions({ scaleMargins:{top:0.80, bottom:0.0} });
+    ma5Ser = chart.addLineSeries({color:'#f59e0b', lineWidth:1.3, priceLineVisible:false, lastValueVisible:false});
+    ma10Ser = chart.addLineSeries({color:'#3b82f6', lineWidth:1.3, priceLineVisible:false, lastValueVisible:false});
+    ma20Ser = chart.addLineSeries({color:'#8b5cf6', lineWidth:1.3, priceLineVisible:false, lastValueVisible:false});
+
+    chart.subscribeCrosshairMove(param => {
+      if(!param || !param.time){ renderHud(null); return; }
+      renderHud(barMap.get(param.time) || null);
+    });
+    window.addEventListener('resize', () => { resizeChart(); drawGex(); });
+  }
+
+  function resizeChart(){
+    if(!chart) return;
+    const el = $('klineWrap');
+    const r = el.getBoundingClientRect();
+    if(r.width > 20 && r.height > 20) chart.resize(Math.floor(r.width), Math.floor(r.height));
+  }
+
+  function renderHud(bar){
+    const bars = (state.data && state.data.kline && state.data.kline.bars) || [];
+    const b = bar || bars[bars.length - 1];
+    if(!b){ $('ohlcHud').textContent = '暂无 K 线数据'; return; }
+    const chg = b.o ? ((b.c - b.o) / b.o * 100) : 0;
+    const cCls = clsChg(chg);
+    $('ohlcHud').innerHTML =
+      '<span>O <b>' + fmtPx(b.o) + '</b></span>' +
+      '<span>H <b>' + fmtPx(b.h) + '</b></span>' +
+      '<span>L <b>' + fmtPx(b.l) + '</b></span>' +
+      '<span>C <b class="' + cCls + '">' + fmtPx(b.c) + '</b></span>' +
+      '<span class="' + cCls + '">' + fmtPct(chg) + '</span>' +
+      (b.ma5 != null ? '<span class="ma5">MA5 ' + fmtPx(b.ma5) + '</span>' : '') +
+      (b.ma10 != null ? '<span class="ma10">MA10 ' + fmtPx(b.ma10) + '</span>' : '') +
+      (b.ma20 != null ? '<span class="ma20">MA20 ' + fmtPx(b.ma20) + '</span>' : '');
+  }
+
+  function renderKline(d){
+    initChart();
+    const kl = d.kline || {};
+    $('klineSrc').textContent = kl.source || '--';
+    const bars = kl.bars || [];
+    barMap.clear();
+    if(!chart || !bars.length){ renderHud(null); return; }
+
+    const cData = [], vData = [], m5 = [], m10 = [], m20 = [];
+    for(const b of bars){
+      barMap.set(b.t, b);
+      cData.push({time:b.t, open:b.o, high:b.h, low:b.l, close:b.c});
+      vData.push({time:b.t, value:b.v || 0, color: b.c >= b.o ? 'rgba(22,163,74,.38)' : 'rgba(220,38,38,.38)'});
+      if(b.ma5 != null) m5.push({time:b.t, value:b.ma5});
+      if(b.ma10 != null) m10.push({time:b.t, value:b.ma10});
+      if(b.ma20 != null) m20.push({time:b.t, value:b.ma20});
+    }
+    candleSer.setData(cData);
+    volSer.setData(state.panels.volsub ? vData : []);
+    chart.priceScale('right').applyOptions({ scaleMargins:{top:0.08, bottom: state.panels.volsub ? 0.22 : 0.06} });
+    ma5Ser.setData(state.showMA ? m5 : []);
+    ma10Ser.setData(state.showMA ? m10 : []);
+    ma20Ser.setData(state.showMA ? m20 : []);
+
+    // Clear old horizontal level lines
+    for(const pl of priceLines){ try{ candleSer.removePriceLine(pl); }catch(e){} }
+    priceLines = [];
+
+    const lv = d.levels || {};
+    const leg = [];
+    if(state.showLevels){
+      const specs = [
+        {k:'zero_gamma', label:'翻转位', color:'#2563eb'},
+        {k:'call_wall',  label:'看涨墙', color:'#16a34a'},
+        {k:'put_wall',   label:'看跌墙', color:'#dc2626'},
+        {k:'max_gamma',  label:'最大伽马', color:'#d97706'},
+      ];
+      for(const sp of specs){
+        const val = lv[sp.k];
+        if(val != null && !isNaN(val)){
+          const pl = candleSer.createPriceLine({
+            price: Number(val),
+            color: sp.color,
+            lineWidth: sp.k === 'max_gamma' ? 1 : 1.5,
+            lineStyle: LightweightCharts.LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: sp.label,
+          });
+          priceLines.push(pl);
+          leg.push('<span class="leg-item" style="color:' + sp.color + '"><span class="leg-dash"></span>' + sp.label + ' ' + fmtPx(val, 1) + '</span>');
+        }
+      }
+    }
+    $('levelLegend').innerHTML = leg.length ? leg.join('') : '<span style="color:var(--dim)">暂无期权关键位叠加</span>';
+    chart.timeScale().fitContent();
+    resizeChart();
+    renderHud(null);
+  }
+
+  // Unusual Options Flow
+  function renderFlow(d){
+    const fl = d.unusual_flow || {};
+    const opt = d.options || {};
+    $('flowBasis').textContent = fl.basis === 'volume' ? '实时期权链' : (fl.basis === 'open_interest' ? '盘外OI' : '不可用');
+    $('flowSummary').innerHTML =
+      '<span><b>' + fmtInt(fl.n_contracts) + '</b> 合约</span>' +
+      '<span class="up">看涨 <b>' + fmtInt(fl.total_call_vol) + '</b></span>' +
+      '<span class="dn">看跌 <b>' + fmtInt(fl.total_put_vol) + '</b></span>' +
+      '<span>P/C <b>' + (fl.pc_vol_ratio != null ? fl.pc_vol_ratio.toFixed(2) : '--') + '</b></span>';
+
+    const rows = (fl.rows || []).slice();
+    if(!rows.length){
+      $('flowList').innerHTML = '<div class="empty">' + (opt.error || '暂无期权成交数据') + '</div>';
+      return;
+    }
+    if(state.flowSort === 'vol_oi'){
+      rows.sort((a,b) => (b.vol_oi || 0) - (a.vol_oi || 0) || (b.volume || 0) - (a.volume || 0));
+    }else if(state.flowSort === 'notional'){
+      rows.sort((a,b) => (b.notional || 0) - (a.notional || 0));
+    }else{
+      rows.sort((a,b) => (b.volume || 0) - (a.volume || 0) || (b.oi || 0) - (a.oi || 0));
+    }
+
+    const html = rows.slice(0, 35).map(r => {
+      const isC = r.cp === 'C';
+      const hot = (r.vol_oi != null && r.vol_oi >= 2.0);
+      const valMain = fl.basis === 'volume' ? fmtInt(r.volume) : fmtInt(r.oi);
+      return '<div class="flow-row">' +
+        '<div class="flow-meta"><div>' + (r.expiry ? r.expiry.slice(5) : '--') + '</div><div>' + (r.dte != null ? r.dte + 'd' : '') + '</div></div>' +
+        '<div class="flow-main">' +
+          '<div class="flow-top"><span class="cp-tag ' + (isC ? 'cp-c' : 'cp-p') + '">' + r.cp + '</span>' +
+            '<span>' + fmtPx(r.strike, 1) + '</span>' +
+            '<span style="font-weight:500;color:var(--muted);font-family:var(--mono);font-size:11px">@ ' + fmtPx(r.last) + '</span>' +
+          '</div>' +
+          '<div class="flow-sub"><span>OI ' + fmtInt(r.oi) + '</span><span>名义 ' + fmtMoney(r.notional) + '</span>' +
+            (r.iv ? '<span>IV ' + (r.iv*100).toFixed(1) + '%</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="flow-rhs">' +
+          '<div class="flow-vol ' + (isC ? 'up' : 'dn') + '">' + valMain + '</div>' +
+          '<div class="flow-ratio ' + (hot ? 'hot' : '') + '">' + (r.vol_oi != null ? 'V/OI ' + r.vol_oi.toFixed(1) + 'x' : (fl.basis === 'open_interest' ? 'OI' : '--')) + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    $('flowList').innerHTML = html;
+  }
+
+  // GEX Heatmap Canvas
+  let gexLayout = [];
+  function drawGex(){
+    const canvas = $('gexCanvas');
+    const wrap = $('gexWrap');
+    if(!canvas || !wrap || !state.data) return;
+    const rect = wrap.getBoundingClientRect();
+    if(rect.width < 40 || rect.height < 40) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.floor(rect.width * dpr);
+    canvas.height = Math.floor(rect.height * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    const W = rect.width, H = rect.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const hm = state.data.gex_heatmap || {};
+    const bars = (hm.bars || []).slice().reverse(); // high strike on top, low on bottom
+    const lv = state.data.levels || {};
+    $('gexExp').textContent = (state.data.options && state.data.options.expiry) ? state.data.options.expiry.slice(5) : '--';
+
+    if(!bars.length){
+      ctx.fillStyle = '#9ca3af'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('暂无 GEX 热力图数据', W/2, H/2);
+      $('gexMinLbl').textContent = '--'; $('gexMaxLbl').textContent = '--';
+      gexLayout = [];
+      return;
+    }
+
+    const key = state.gexMode;
+    const maxAbs = Math.max(...bars.map(b => Math.abs(b[key] || 0)), 1);
+    $('gexMinLbl').textContent = '-' + fmtMoney(maxAbs);
+    $('gexMaxLbl').textContent = '+' + fmtMoney(maxAbs);
+
+    const padL = 52, padR = 14, padT = 8, padB = 8;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const rowH = plotH / bars.length;
+    const midX = padL + plotW * 0.5;
+
+    // Zero vertical axis
+    ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(midX, padT); ctx.lineTo(midX, H - padB); ctx.stroke();
+
+    gexLayout = [];
+    const labelEvery = Math.max(1, Math.ceil(bars.length / 18));
+
+    bars.forEach((b, i) => {
+      const y = padT + i * rowH;
+      const val = b[key] || 0;
+      const frac = Math.min(1, Math.abs(val) / maxAbs);
+      const bw = frac * (plotW * 0.46);
+      const bh = Math.max(3, rowH * 0.68);
+      const by = y + (rowH - bh) / 2;
+
+      // Subtle background row tint
+      ctx.fillStyle = val >= 0 ? 'rgba(22,163,74,0.06)' : 'rgba(220,38,38,0.06)';
+      ctx.fillRect(padL, by, plotW, bh);
+
+      // Diverging bar
+      ctx.fillStyle = val >= 0 ? 'rgba(22,163,74,0.72)' : 'rgba(220,38,38,0.72)';
+      if(val >= 0){
+        ctx.fillRect(midX, by, Math.max(1.5, bw), bh);
+      }else{
+        ctx.fillRect(midX - Math.max(1.5, bw), by, Math.max(1.5, bw), bh);
+      }
+
+      // Left strike label
+      if(i % labelEvery === 0 || i === bars.length - 1){
+        ctx.fillStyle = '#6b7280'; ctx.font = '10px var(--mono), monospace'; ctx.textAlign = 'right';
+        ctx.fillText(fmtPx(b.k, b.k >= 1000 ? 0 : 1), padL - 6, y + rowH/2 + 3.5);
+      }
+      gexLayout.push({y, h:rowH, bar:b});
+    });
+
+    // Helper: y coordinate for a price value
+    const kTop = bars[0].k, kBot = bars[bars.length - 1].k;
+    const yOf = px => {
+      if(px == null || isNaN(px) || kTop === kBot) return null;
+      const frac = (kTop - px) / (kTop - kBot);
+      if(frac < -0.05 || frac > 1.05) return null;
+      return padT + Math.max(0, Math.min(1, frac)) * plotH;
+    };
+
+    const drawTag = (px, text, stroke, bg, fg, alignRight) => {
+      const y = yOf(px);
+      if(y == null) return;
+      ctx.save();
+      ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = 'bold 10px -apple-system, sans-serif';
+      const tw = ctx.measureText(text).width + 12;
+      const th = 16;
+      const tx = alignRight ? (W - padR - tw - 2) : (padL + 4);
+      const ty = Math.max(padT, Math.min(H - padB - th, y - th/2));
+      ctx.fillStyle = bg; ctx.strokeStyle = stroke; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(tx, ty, tw, th, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = fg; ctx.textAlign = 'left';
+      ctx.fillText(text, tx + 6, ty + 11.5);
+      ctx.restore();
+    };
+
+    drawTag(lv.call_wall,  '看涨墙 ' + fmtPx(lv.call_wall, 1), '#16a34a', '#dcfce7', '#15803d', false);
+    drawTag(lv.put_wall,   '看跌墙 ' + fmtPx(lv.put_wall, 1),  '#dc2626', '#fee2e2', '#b91c1c', false);
+    drawTag(lv.zero_gamma, '翻转位 ' + fmtPx(lv.zero_gamma, 1),'#2563eb', '#dbeafe', '#1d4ed8', true);
+    drawTag(lv.spot,       '现价 ' + fmtPx(lv.spot, 2),        '#111827', '#ffffff', '#111827', true);
+  }
+
+  // GEX hover tooltip
+  $('gexCanvas').addEventListener('mousemove', e => {
+    const tip = $('gexTip');
+    const r = $('gexCanvas').getBoundingClientRect();
+    const my = e.clientY - r.top;
+    const hit = gexLayout.find(it => my >= it.y && my <= it.y + it.h);
+    if(!hit){ tip.style.display = 'none'; return; }
+    const b = hit.bar;
+    tip.innerHTML =
+      '<div><b>行权价 ' + fmtPx(b.k, 1) + '</b></div>' +
+      '<div>GEX(OI): ' + fmtGex(b.gex_oi) + '</div>' +
+      '<div>GEX(Vol): ' + fmtGex(b.gex_vol) + '</div>' +
+      '<div>DEX: ' + fmtGex(b.dex) + '</div>' +
+      '<div>OI: C ' + fmtInt(b.oi_c) + ' / P ' + fmtInt(b.oi_p) + '</div>' +
+      '<div>Vol: C ' + fmtInt(b.vol_c) + ' / P ' + fmtInt(b.vol_p) + '</div>';
+    tip.style.display = 'block';
+    const left = Math.min(r.width - 175, Math.max(8, e.clientX - r.left + 12));
+    const top = Math.min(r.height - 110, Math.max(8, my - 16));
+    tip.style.left = left + 'px'; tip.style.top = top + 'px';
+  });
+  $('gexCanvas').addEventListener('mouseleave', () => { $('gexTip').style.display = 'none'; });
+
+  // GEX Key Levels Panel
+  function renderLevels(d){
+    const lv = d.levels || {};
+    const opt = d.options || {};
+    $('lvlSrc').textContent = opt.chain_source === 'spy-proxy' ? 'SPY代理' : (opt.ok ? 'OPRA' : '--');
+    const spot = lv.spot;
+    const dist = v => (v != null && spot) ? (((v - spot) / spot * 100 >= 0 ? '+' : '') + ((v - spot)/spot*100).toFixed(2) + '% (' + (v-spot>=0?'+':'') + (v-spot).toFixed(2) + ')') : '--';
+
+    $('levelsBody').innerHTML =
+      '<div class="lvl-grid">' +
+        '<div class="lvl-box"><div class="lvl-k"><span>看涨墙 (Call Wall)</span><span class="up">OI ' + fmtInt(lv.call_wall_oi) + '</span></div><div class="lvl-v up">' + fmtPx(lv.call_wall, 1) + '</div><div class="lvl-d">距现价 ' + dist(lv.call_wall) + '</div></div>' +
+        '<div class="lvl-box"><div class="lvl-k"><span>看跌墙 (Put Wall)</span><span class="dn">OI ' + fmtInt(lv.put_wall_oi) + '</span></div><div class="lvl-v dn">' + fmtPx(lv.put_wall, 1) + '</div><div class="lvl-d">距现价 ' + dist(lv.put_wall) + '</div></div>' +
+        '<div class="lvl-box"><div class="lvl-k"><span>翻转位 (Zero Gamma)</span></div><div class="lvl-v" style="color:var(--blue)">' + fmtPx(lv.zero_gamma, 1) + '</div><div class="lvl-d">距现价 ' + dist(lv.zero_gamma) + '</div></div>' +
+        '<div class="lvl-box"><div class="lvl-k"><span>最大伽马 (Max Gamma)</span></div><div class="lvl-v" style="color:var(--amber)">' + fmtPx(lv.max_gamma, 1) + '</div><div class="lvl-d">距现价 ' + dist(lv.max_gamma) + '</div></div>' +
+      '</div>' +
+      '<table class="lvl-table">' +
+        '<tr><td>最大痛点 (Max Pain)</td><td>' + fmtPx(lv.max_pain, 1) + '</td></tr>' +
+        '<tr><td>GEX 支撑 / 阻力</td><td>' + fmtPx(lv.support, 1) + ' / ' + fmtPx(lv.resist, 1) + '</td></tr>' +
+        '<tr><td>净 GEX (OI)</td><td class="' + clsChg(lv.gex_oi_total) + '">' + fmtGex(lv.gex_oi_total) + '</td></tr>' +
+        '<tr><td>净 GEX (Vol)</td><td class="' + clsChg(lv.gex_vol_total) + '">' + fmtGex(lv.gex_vol_total) + '</td></tr>' +
+        '<tr><td>净 DEX</td><td class="' + clsChg(lv.dex_total) + '">' + fmtGex(lv.dex_total) + '</td></tr>' +
+        '<tr><td>1日隐含波动幅度 (1D EM)</td><td>' + (lv.em_1d != null ? '±' + fmtPx(lv.em_1d, 2) : '--') + '</td></tr>' +
+      '</table>';
+  }
+
+  // IV Radar Panel
+  function renderRadar(d){
+    const rd = d.iv_radar || {};
+    $('radarUpd').textContent = rd.updated_bj || '--';
+    const q = (state.radarFilter || '').trim().toUpperCase();
+    const filterFn = r => !q || r.symbol.toUpperCase().includes(q);
+    const idxRows = (rd.indices || []).filter(filterFn);
+    const stkRows = (rd.stocks || []).filter(filterFn);
+
+    const rowHtml = r => {
+      const ivStr = r.atm_iv != null ? (r.atm_iv * 100).toFixed(1) + '%' : '--';
+      const hvStr = r.hv20 != null ? (r.hv20 * 100).toFixed(1) + '%' : '--';
+      const rank = r.iv_rank;
+      const barHtml = rank != null
+        ? '<span class="bar-track"><span class="bar-fill" style="width:' + Math.min(100, Math.max(0, rank)) + '%;background:' + (rank >= 60 ? '#dc2626' : rank <= 30 ? '#16a34a' : '#3b82f6') + '"></span></span> <span style="font-size:10px;color:var(--muted)">' + rank.toFixed(0) + '%</span>'
+        : '<span style="color:var(--dim)">--</span>';
+      const trCls = (r.selectable ? 'clickable' : '') + (r.symbol === state.sym ? ' sel' : '');
+      return '<tr class="' + trCls + '" data-rsym="' + (r.selectable ? r.symbol : '') + '">' +
+        '<td><b>' + r.symbol + '</b></td>' +
+        '<td class="r">' + fmtPx(r.last) + '</td>' +
+        '<td class="r ' + clsChg(r.change_pct) + '">' + fmtPct(r.change_pct) + '</td>' +
+        '<td class="r">' + ivStr + '</td>' +
+        '<td class="r">' + hvStr + '</td>' +
+        '<td class="r">' + barHtml + '</td>' +
+      '</tr>';
+    };
+
+    let html = '';
+    if(idxRows.length){
+      html += '<tr class="grp"><td colspan="6">指数 (' + idxRows.length + ')</td></tr>' + idxRows.map(rowHtml).join('');
+    }
+    if(stkRows.length){
+      html += '<tr class="grp"><td colspan="6">跟踪标的 (' + stkRows.length + ')</td></tr>' + stkRows.map(rowHtml).join('');
+    }
+    $('radarBody').innerHTML = html || '<tr><td colspan="6" class="empty">无匹配标的</td></tr>';
+  }
+
+  // Mini SVG Sparkline helper
+  function sparkSvg(vals, color){
+    if(!vals || vals.length < 2) return '<svg class="kpi-spark"></svg>';
+    const mn = Math.min(...vals), mx = Math.max(...vals), span = (mx - mn) || 1;
+    const pts = vals.map((v, i) => {
+      const x = (i / (vals.length - 1)) * 100;
+      const y = 20 - ((v - mn) / span) * 16;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    return '<svg class="kpi-spark" viewBox="0 0 100 22" preserveAspectRatio="none">' +
+      '<polyline fill="none" stroke="' + color + '" stroke-width="1.6" points="' + pts + '"/>' +
+    '</svg>';
+  }
+
+  // Bottom-Right Volatility Cards + IV Smile
+  function renderVol(d){
+    const vol = d.volatility || {};
+    const vix = vol.vix || {};
+    const fl = d.unusual_flow || {};
+    const lv = d.levels || {};
+    const q = (d.quotes && d.quotes[state.sym]) || {};
+    $('volExp').textContent = vol.expiry ? vol.expiry.slice(5) : '--';
+
+    const vixCls = clsChg(vix.change_pct);
+    const atmStr = vol.atm_iv != null ? (vol.atm_iv * 100).toFixed(1) + '%' : '--';
+    const hvStr = vol.hv20 != null ? (vol.hv20 * 100).toFixed(1) + '%' : '--';
+    const spreadStr = vol.iv_hv_spread != null ? ((vol.iv_hv_spread >= 0 ? '+' : '') + (vol.iv_hv_spread * 100).toFixed(1) + '%') : '--';
+    const spotCls = clsChg(q.change_pct);
+    const ivSpark = (vol.intraday_iv || []).map(p => p.ivn || p.iv30).filter(Boolean);
+
+    $('kpiStrip').innerHTML =
+      '<div class="kpi">' +
+        '<div class="kpi-top"><span>VIX</span><span class="kpi-chg ' + vixCls + '">' + fmtPct(vix.change_pct) + '</span></div>' +
+        '<div class="kpi-val">' + fmtPx(vix.last) + '</div>' +
+        '<div class="kpi-sub">前收 ' + fmtPx(vix.prev_close) + (vix.pctl_52w != null ? ' · ' + vix.pctl_52w.toFixed(0) + '%位' : '') + '</div>' +
+        sparkSvg(vix.spark, vix.change_pct < 0 ? '#16a34a' : '#dc2626') +
+      '</div>' +
+      '<div class="kpi">' +
+        '<div class="kpi-top"><span>ATM IV</span><span class="kpi-chg flat">' + spreadStr + '</span></div>' +
+        '<div class="kpi-val">' + atmStr + '</div>' +
+        '<div class="kpi-sub">HV20 ' + hvStr + (vol.em_1d ? ' · ±' + fmtPx(vol.em_1d, 1) : '') + '</div>' +
+        sparkSvg(ivSpark, '#2563eb') +
+      '</div>' +
+      '<div class="kpi">' +
+        '<div class="kpi-top"><span>P/C 比</span><span class="kpi-chg flat">OI ' + (fl.pc_oi_ratio != null ? fl.pc_oi_ratio.toFixed(2) : '--') + '</span></div>' +
+        '<div class="kpi-val">' + (fl.pc_vol_ratio != null ? fl.pc_vol_ratio.toFixed(2) : '--') + '</div>' +
+        '<div class="kpi-sub">C ' + fmtInt(fl.total_call_vol) + ' / P ' + fmtInt(fl.total_put_vol) + '</div>' +
+        '<div style="height:22px;display:flex;align-items:center;gap:2px;margin-top:3px">' +
+          '<div style="height:6px;border-radius:3px;background:#16a34a;flex:' + Math.max(1, fl.total_call_vol || 1) + '"></div>' +
+          '<div style="height:6px;border-radius:3px;background:#dc2626;flex:' + Math.max(1, fl.total_put_vol || 1) + '"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="kpi">' +
+        '<div class="kpi-top"><span>现价</span><span class="kpi-chg ' + spotCls + '">' + fmtPct(q.change_pct) + '</span></div>' +
+        '<div class="kpi-val">' + fmtPx(q.last) + '</div>' +
+        '<div class="kpi-sub">前收 ' + fmtPx(q.prev_close) + '</div>' +
+        sparkSvg(vol.spot_spark, (q.change_pct || 0) >= 0 ? '#16a34a' : '#dc2626') +
+      '</div>';
+
+    // IV Smile SVG
+    const smile = vol.smile || [];
+    const svg = $('smileSvg');
+    if(smile.length < 2){
+      svg.innerHTML = '<text x="210" y="75" text-anchor="middle" fill="#9ca3af" font-size="12">暂无 IV 微笑数据</text>';
+      $('smileRange').textContent = '--';
+    }else{
+      const ks = smile.map(r => r.k);
+      const ivs = [];
+      for(const r of smile){
+        if(r.call) ivs.push(r.call * 100);
+        if(r.put) ivs.push(r.put * 100);
+      }
+      const minK = Math.min(...ks), maxK = Math.max(...ks), spanK = (maxK - minK) || 1;
+      const minI = Math.max(0, Math.min(...ivs) * 0.92), maxI = Math.max(...ivs) * 1.06, spanI = (maxI - minI) || 1;
+      const padL = 34, padR = 10, padT = 10, padB = 22, W = 420, H = 145;
+      const xOf = k => padL + ((k - minK) / spanK) * (W - padL - padR);
+      const yOf = iv => padT + (1 - ((iv - minI) / spanI)) * (H - padT - padB);
+
+      const cPts = smile.filter(r => r.call).map(r => xOf(r.k).toFixed(1) + ',' + yOf(r.call * 100).toFixed(1)).join(' ');
+      const pPts = smile.filter(r => r.put).map(r => xOf(r.k).toFixed(1) + ',' + yOf(r.put * 100).toFixed(1)).join(' ');
+
+      let grid = '';
+      for(let i = 0; i <= 3; i++){
+        const v = minI + (spanI * i / 3);
+        const y = yOf(v);
+        grid += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="#f1f5f9"/>' +
+          '<text x="' + (padL - 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" fill="#9ca3af" font-size="9" font-family="monospace">' + v.toFixed(0) + '%</text>';
+      }
+      const kTicks = [minK, (minK + maxK) / 2, maxK];
+      for(const kt of kTicks){
+        grid += '<text x="' + xOf(kt).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9ca3af" font-size="9" font-family="monospace">' + fmtPx(kt, kt >= 1000 ? 0 : 1) + '</text>';
+      }
+      let spotLine = '';
+      if(lv.spot && lv.spot >= minK && lv.spot <= maxK){
+        const sx = xOf(lv.spot).toFixed(1);
+        spotLine = '<line x1="' + sx + '" y1="' + padT + '" x2="' + sx + '" y2="' + (H - padB) + '" stroke="#4b5563" stroke-dasharray="3,3" stroke-width="1"/>';
+      }
+      svg.innerHTML = grid + spotLine +
+        (cPts ? '<polyline fill="none" stroke="#16a34a" stroke-width="1.8" points="' + cPts + '"/>' : '') +
+        (pPts ? '<polyline fill="none" stroke="#dc2626" stroke-width="1.8" points="' + pPts + '"/>' : '');
+      $('smileRange').textContent = fmtPx(minK, 0) + ' – ' + fmtPx(maxK, 0);
+    }
+
+    $('wallPills').innerHTML =
+      '<span class="wp wp-g">Call Wall ' + fmtPx(lv.call_wall, 1) + '</span>' +
+      '<span class="wp wp-r">Put Wall ' + fmtPx(lv.put_wall, 1) + '</span>' +
+      '<span class="wp wp-b">翻转位 ' + fmtPx(lv.zero_gamma, 1) + '</span>' +
+      '<span class="wp wp-a">最大伽马 ' + fmtPx(lv.max_gamma, 1) + '</span>';
+  }
+
+  // Top Bar Quotes & Expiry Select
+  function renderTopBar(d){
+    const qsMap = d.quotes || {};
+    document.querySelectorAll('.sym-btn').forEach(btn => {
+      const s = btn.dataset.sym;
+      const q = qsMap[s] || {};
+      btn.classList.toggle('active', s === state.sym);
+      btn.querySelector('.sp').textContent = fmtPx(q.last);
+      const sc = btn.querySelector('.sc');
+      sc.textContent = fmtPct(q.change_pct);
+      sc.className = 'sc ' + clsChg(q.change_pct);
+      btn.querySelector('.st').textContent = q.timestamp_et ? (q.timestamp_et + ' ET') : '';
+    });
+
+    const ph = d.market_phase || {};
+    const pill = $('phasePill');
+    pill.className = 'pill' + (ph.is_active ? ' live' : '');
+    $('phaseTxt').textContent = ph.label || '--';
+    $('updBadge').textContent = (d.updated_bj || '').slice(11) || '--';
+
+    // Expiry dropdown
+    const exps = (d.options && d.options.exps) || [];
+    const curExp = (d.options && d.options.expiry) || '';
+    const sel = $('expSel');
+    if(exps.length){
+      sel.style.display = '';
+      sel.innerHTML = exps.map(e => '<option value="' + e + '"' + (e === curExp ? ' selected' : '') + '>到期 ' + e.slice(5) + '</option>').join('');
+    }else{
+      sel.style.display = 'none';
+    }
+
+    // Banner for SPX proxy or partial errors
+    const notes = [];
+    if(d.options && d.options.approx) notes.push(d.options.approx);
+    if(d.kline && d.kline.note) notes.push(d.kline.note);
+    if(d.errors && Object.keys(d.errors).length){
+      notes.push('部分子源降级: ' + Object.keys(d.errors).join(', '));
+    }
+    const ban = $('proxyBanner');
+    if(notes.length){
+      ban.textContent = 'ℹ ' + notes.join(' ｜ ');
+      ban.classList.add('show');
+    }else{
+      ban.classList.remove('show');
+    }
+  }
+
+  async function refresh(){
+    if(state.loading) return;
+    state.loading = true;
+    $('refBtn').textContent = '… 加载';
+    try{
+      let url = '/api/quant?symbol=' + encodeURIComponent(state.sym) + '&tf=' + encodeURIComponent(state.tf) + '&_=' + Date.now();
+      if(state.expiry) url += '&expiry=' + encodeURIComponent(state.expiry);
+      const res = await fetch(url);
+      const d = await res.json();
+      if(!d || !d.ok) throw new Error((d && d.error) || '接口返回异常');
+      state.data = d;
+      renderTopBar(d);
+      renderKline(d);
+      renderFlow(d);
+      drawGex();
+      renderLevels(d);
+      renderRadar(d);
+      renderVol(d);
+    }catch(err){
+      const ban = $('proxyBanner');
+      ban.textContent = '⚠ 数据加载失败: ' + (err && err.message ? err.message : err);
+      ban.classList.add('show');
+    }finally{
+      state.loading = false;
+      $('refBtn').textContent = '↻ 刷新';
+    }
+  }
+
+  function scheduleAuto(){
+    if(state.timer) clearInterval(state.timer);
+    if(state.auto){
+      state.timer = setInterval(refresh, 30000);
+    }
+  }
+
+  // Event listeners
+  $('symStrip').addEventListener('click', e => {
+    const btn = e.target.closest('.sym-btn');
+    if(!btn) return;
+    const s = btn.dataset.sym;
+    if(s === state.sym) return;
+    state.sym = s; state.expiry = '';
+    history.replaceState(null, '', '/quant?symbol=' + s + '&tf=' + state.tf);
+    refresh();
+  });
+
+  $('tfGroup').addEventListener('click', e => {
+    const btn = e.target.closest('.tf-btn');
+    if(!btn) return;
+    state.tf = btn.dataset.tf;
+    document.querySelectorAll('.tf-btn').forEach(b => b.classList.toggle('active', b === btn));
+    history.replaceState(null, '', '/quant?symbol=' + state.sym + '&tf=' + state.tf);
+    refresh();
+  });
+
+  $('expSel').addEventListener('change', e => {
+    state.expiry = e.target.value;
+    refresh();
+  });
+
+  $('refBtn').addEventListener('click', refresh);
+  $('autoBtn').addEventListener('click', () => {
+    state.auto = !state.auto;
+    $('autoBtn').classList.toggle('on', state.auto);
+    $('autoBtn').textContent = state.auto ? '● 自动' : '○ 暂停';
+    scheduleAuto();
+  });
+
+  $('sbToggle').addEventListener('click', () => { state.sidebarCollapsed = !state.sidebarCollapsed; applyLayout(); });
+  $('sbCollapse').addEventListener('click', () => { state.sidebarCollapsed = true; applyLayout(); });
+  $('resetLayout').addEventListener('click', () => {
+    state.panels = Object.assign({}, DEFAULT_PANELS);
+    state.showMA = true; state.showLevels = true; state.sidebarCollapsed = false;
+    applyLayout();
+    if(state.data) renderKline(state.data);
+  });
+
+  document.querySelectorAll('.sb-item[data-panel]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.panel;
+      state.panels[k] = !state.panels[k];
+      applyLayout();
+      if((k === 'volsub' || k === 'kline') && state.data) renderKline(state.data);
+    });
+  });
+
+  $('togVol').addEventListener('click', () => {
+    state.panels.volsub = !state.panels.volsub;
+    applyLayout();
+    if(state.data) renderKline(state.data);
+  });
+  $('togMA').addEventListener('click', () => {
+    state.showMA = !state.showMA;
+    applyLayout();
+    if(state.data) renderKline(state.data);
+  });
+  $('togLvls').addEventListener('click', () => {
+    state.showLevels = !state.showLevels;
+    applyLayout();
+    if(state.data) renderKline(state.data);
+  });
+
+  document.querySelectorAll('.flow-sort').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.flowSort = btn.dataset.sort;
+      document.querySelectorAll('.flow-sort').forEach(b => b.classList.toggle('active', b === btn));
+      if(state.data) renderFlow(state.data);
+    });
+  });
+
+  document.querySelectorAll('.gex-mode').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.gexMode = btn.dataset.mode;
+      document.querySelectorAll('.gex-mode').forEach(b => b.classList.toggle('active', b === btn));
+      drawGex();
+    });
+  });
+
+  $('radarSearch').addEventListener('input', e => {
+    state.radarFilter = e.target.value;
+    if(state.data) renderRadar(state.data);
+  });
+
+  $('radarBody').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-rsym]');
+    if(!tr || !tr.dataset.rsym) return;
+    const s = tr.dataset.rsym;
+    if(s && s !== state.sym){
+      state.sym = s; state.expiry = '';
+      history.replaceState(null, '', '/quant?symbol=' + s + '&tf=' + state.tf);
+      refresh();
+    }
+  });
+
+  document.querySelectorAll('.fs-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const c = $(btn.dataset.card);
+      if(!c) return;
+      c.classList.toggle('fullscreen');
+      setTimeout(() => { resizeChart(); drawGex(); }, 40);
+    });
+  });
+
+  // Sync initial timeframe button state
+  document.querySelectorAll('.tf-btn').forEach(b => b.classList.toggle('active', b.dataset.tf === state.tf));
+
+  applyLayout();
+  refresh();
+  scheduleAuto();
+})();
+</script>
+</body>
+</html>
