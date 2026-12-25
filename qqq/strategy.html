@@ -50,7 +50,7 @@ header.hero h1{margin:0;font-size:28px;font-weight:750;letter-spacing:.08em;back
 .chartbox canvas{width:100%;height:280px;display:block}
 .leg{font-size:11px;color:var(--mut);display:flex;flex-wrap:wrap;gap:8px 12px;padding:2px 6px 6px}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:3px}
-#gexTbl{position:absolute;left:12px;top:86px;background:rgba(248,253,255,.94);box-shadow:0 2px 8px rgba(14,116,144,.10);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:11px;z-index:3}
+#gexTbl{position:absolute;left:12px;top:108px;background:rgba(248,253,255,.94);box-shadow:0 2px 8px rgba(14,116,144,.10);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:11px;z-index:3}
 #gexTbl table{border-collapse:collapse}
 #gexTbl td{padding:1px 6px;color:#0b2545}
 #gexTbl td:first-child{color:var(--mut)}
@@ -221,6 +221,46 @@ function resize(cv){
   cv.width=Math.max(1,Math.round(w*dp)); cv.height=Math.max(1,Math.round(h*dp));
   const g=cv.getContext('2d'); g.setTransform(dp,0,0,dp,0,0); return {g,w:w,h:h};
 }
+function rrPath(g,x,y,w,h,r){
+  r=Math.min(r,h/2,w/2);
+  g.beginPath(); g.moveTo(x+r,y); g.lineTo(x+w-r,y); g.quadraticCurveTo(x+w,y,x+w,y+r);
+  g.lineTo(x+w,y+h-r); g.quadraticCurveTo(x+w,y+h,x+w-r,y+h); g.lineTo(x+r,y+h);
+  g.quadraticCurveTo(x,y+h,x,y+h-r); g.lineTo(x,y+r); g.quadraticCurveTo(x,y,x+r,y); g.closePath();
+}
+// Vertical anti-collision for right/left edge labels of horizontal reference lines.
+// items: [{y: line pixel y, text, color, font}] -> draws frosted pills, spread apart by >= gap.
+function drawLineLabels(g, items, o){
+  if(!items.length) return;
+  const gap=o.gap||17, half=7;
+  const minY=o.top+half, maxY=o.bottom-half;
+  const arr=items.map(it=>({...it, ly:it.y})).sort((a,b)=>a.y-b.y);
+  const n=arr.length;
+  for(let i=0;i<n;i++){ arr[i].ly=Math.max(arr[i].ly, i? arr[i-1].ly+gap : minY); }
+  arr[n-1].ly=Math.min(arr[n-1].ly, maxY);
+  for(let i=n-2;i>=0;i--){ arr[i].ly=Math.min(arr[i].ly, arr[i+1].ly-gap); }
+  if(arr[0].ly<minY){ const d=minY-arr[0].ly; arr.forEach(a=>a.ly+=d); }
+  // if too many labels for the space, shrink the gap evenly
+  if(arr[n-1].ly>maxY && n>1){ const g2=Math.max(11,(maxY-minY)/(n-1)); arr.forEach((a,i)=>a.ly=minY+i*g2); }
+  arr.forEach(a=>{
+    g.font=a.font||'11px sans-serif';
+    const tw=g.measureText(a.text).width, pw=tw+10, ph=14;
+    const px0 = o.align==='left' ? o.x : o.x-pw;
+    const shifted=Math.abs(a.ly-a.y)>4;
+    if(shifted){
+      g.save(); g.strokeStyle=a.color; g.globalAlpha=0.55; g.lineWidth=1; g.setLineDash([]);
+      const lx = o.align==='left' ? px0 : px0+pw;
+      g.beginPath(); g.moveTo(lx, a.y); g.lineTo(lx + (o.align==='left'?-5:5), a.ly); g.stroke(); g.restore();
+    }
+    g.save();
+    rrPath(g, px0, a.ly-ph/2, pw, ph, 7);
+    g.fillStyle='rgba(255,255,255,0.88)'; g.fill();
+    g.strokeStyle=a.color; g.globalAlpha=0.35; g.lineWidth=1; g.stroke();
+    g.restore();
+    g.fillStyle=a.color; g.textBaseline='middle';
+    g.fillText(a.text, px0+5, a.ly+0.5);
+    g.textBaseline='alphabetic';
+  });
+}
 function drawSpotGex(cv, d, which){
   const {g,w,h}=resize(cv);
   g.clearRect(0,0,w,h);
@@ -247,12 +287,13 @@ function drawSpotGex(cv, d, which){
   }
   // lines
   const lines=[['zero_gamma','#b45309','Zero Gamma'],['major_pos','#059669','Major +'],['major_neg','#dc2626','Major −'],['support','#0f766e','支撑'],['resist','#be123c','阻力']];
+  const labItems=[];
   lines.forEach(([k,c,lab])=>{
     if(L[k]==null) return;
     g.strokeStyle=c; g.lineWidth=1; g.setLineDash(k==='zero_gamma'||k==='resist'||k==='support'?[4,3]:[]);
     g.beginPath(); g.moveTo(pad.l,Y(L[k])); g.lineTo(w-pad.r,Y(L[k])); g.stroke();
-    g.setLineDash([]); g.fillStyle=c; g.font='11px sans-serif';
-    g.fillText(lab+' '+px(L[k]), w-pad.r-120, Y(L[k])-3);
+    g.setLineDash([]);
+    labItems.push({y:Y(L[k]), text:lab+' '+px(L[k]), color:c, font:'11px sans-serif'});
   });
   // spot path
   if(path.length){
@@ -275,6 +316,8 @@ function drawSpotGex(cv, d, which){
     else g.fillRect(mid-bw, y-3, bw, 6);
     g.globalAlpha=1;
   });
+  // labels on top of bars, anti-collision + frosted pills
+  drawLineLabels(g, labItems, {x:w-pad.r-4, align:'right', top:pad.t, bottom:h-pad.b, gap:17});
   // axis
   g.fillStyle='#3e627c'; g.font='10px sans-serif';
   g.fillText(px(hi), 4, pad.t+8); g.fillText(px(lo), 4, h-pad.b);
@@ -348,13 +391,15 @@ function drawCand(cv,d){
     const Y=v=>pad.t+(hi-v)/(hi-lo)*(h-pad.t-pad.b);
     const cols={gamma_peak:'#0891b2',core_magnet:'#6d28d9',vwas_long:'#059669',vwas_short:'#dc2626',max_pain:'#c2410c',poc:'#b45309'};
     g.setLineDash([4,3]);
+    const li0=[];
     [['gamma_peak','Gamma Peak'],['core_magnet','Core Magnet'],['vwas_long','VWAS L'],['vwas_short','VWAS S'],['max_pain','Max Pain'],['poc','POC']].forEach(([k,lab])=>{
       if(L0[k]==null) return;
       g.strokeStyle=cols[k]; g.beginPath(); g.moveTo(pad.l,Y(L0[k])); g.lineTo(w-pad.r,Y(L0[k])); g.stroke();
-      g.fillStyle=cols[k]; g.font='10px sans-serif'; g.fillText(lab+' '+px(L0[k]), pad.l+4, Y(L0[k])-3);
+      li0.push({y:Y(L0[k]), text:lab+' '+px(L0[k]), color:cols[k], font:'10px sans-serif'});
     });
     g.setLineDash([]);
     if(d.last!=null){ g.strokeStyle='#0b2545'; g.beginPath(); g.moveTo(pad.l,Y(d.last)); g.lineTo(w-pad.r,Y(d.last)); g.stroke(); }
+    drawLineLabels(g, li0, {x:w-pad.r-4, align:'right', top:pad.t, bottom:h-pad.b, gap:16});
     g.fillStyle='#3e627c'; g.font='11px sans-serif'; g.fillText(dataLabel(d), pad.l, h-6);
     return;
   }
@@ -374,12 +419,14 @@ function drawCand(cv,d){
   run.forEach((r,i)=>{const x=X(r.t),y=Y(r.poc); i?g.lineTo(x,y):g.moveTo(x,y)}); g.stroke();
   // current-only horizontals (dashed)
   g.setLineDash([4,3]);
+  const liC=[];
   [['gamma_peak','Gamma Peak'],['core_magnet','Core Magnet'],['vwas_long','VWAS L'],['vwas_short','VWAS S'],['max_pain','Max Pain']].forEach(([k,lab])=>{
     if(L[k]==null) return;
     g.strokeStyle=cols[k]||'#475569'; g.beginPath(); g.moveTo(pad.l,Y(L[k])); g.lineTo(w-pad.r,Y(L[k])); g.stroke();
-    g.fillStyle=cols[k]||'#475569'; g.font='10px sans-serif'; g.fillText(lab, w-pad.r-70, Y(L[k])-2);
+    liC.push({y:Y(L[k]), text:lab, color:cols[k]||'#475569', font:'10px sans-serif'});
   });
   g.setLineDash([]);
+  drawLineLabels(g, liC, {x:w-pad.r-4, align:'right', top:pad.t, bottom:h-pad.b, gap:16});
   g.fillStyle='#3e627c'; g.font='10px sans-serif'; g.fillText(px(hi),4,pad.t+8); g.fillText(px(lo),4,h-pad.b);
 }
 function drawSmile(cv,d){
