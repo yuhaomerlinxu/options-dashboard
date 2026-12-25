@@ -1,30 +1,33 @@
 <!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><title>财报期权链看板</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <style>
-body{background:#0f1117;color:#d6d9e0;font-family:system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif;margin:0;padding:16px}
-.tabs button{background:#1b1f2a;color:#aab;border:1px solid #2a3040;padding:8px 18px;margin-right:6px;border-radius:6px;cursor:pointer;font-size:15px}
-.tabs button.on{background:#2d6cdf;color:#fff}
+body{background:#e3f3fa;background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:#0b2545;font-family:system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif;margin:0;padding:16px}
+.tabs button{background:#f8fdff;color:#3e627c;border:1px solid #bae0ee;padding:8px 18px;margin-right:6px;border-radius:6px;cursor:pointer;font-size:15px}
+.tabs button.on{background:#0284c7;color:#fff}
 .hdr{display:flex;gap:24px;align-items:center;margin:14px 0;flex-wrap:wrap}.big{font-size:28px;font-weight:700}
-.up{color:#26c281}.dn{color:#ef5350}.card{background:#161a24;border:1px solid #242a38;border-radius:8px;padding:10px 14px}
-select{background:#1b1f2a;color:#ddd;border:1px solid #333;padding:5px}
+.up{color:#059669}.dn{color:#dc2626}.card{background:rgba(255,255,255,.88);border:1px solid rgba(14,116,144,.18);border-radius:8px;padding:10px 14px;box-shadow:0 4px 16px rgba(14,116,144,.10)}
+select{background:#f8fdff;color:#0b2545;border:1px solid #bae0ee;padding:5px;border-radius:6px}
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
-th,td{padding:4px 6px;text-align:right;border-bottom:1px solid #1f2430}th{color:#889;position:sticky;top:0;background:#161a24}
-td.k{text-align:center;font-weight:700;background:#1d2230;color:#fff}tr.atm td{background:#2a2a12}
-.itm{background:#141c2a}.hv{color:#ffb74d;font-weight:700}.hoi{color:#4fc3f7;font-weight:700}
+th,td{padding:4px 6px;text-align:right;border-bottom:1px solid rgba(14,116,144,.14)}th{color:#3e627c;position:sticky;top:0;background:#f1fafe}
+td.k{text-align:center;font-weight:700;background:#dff1f8;color:#0b2545}tr.atm td{background:#fff4cc}
+.itm{background:#eaf6fc}.hv{color:#b45309;font-weight:700}.hoi{color:#0369a1;font-weight:700}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.wrap{max-height:560px;overflow:auto}
-small{color:#778}
-.slb{border-bottom:2px solid #26c281}.scb{border-bottom:2px dotted #ffa726}</style></head><body><nav style="position:fixed;bottom:6px;left:8px;z-index:99;font:12px sans-serif;background:#111a;padding:3px 8px;border-radius:6px"><a href="/" style="color:#9cf;margin-right:10px">期权看板</a><a href="/qqq" style="color:#9cf;margin-right:10px">QQQ实时</a><a href="/qqq/chart?s=QQQ" style="color:#9cf;margin-right:10px">关键点位</a><a href="/qqq/radar" style="color:#fbbf24">期权雷达</a><a href="/echo?s=QQQ" style="color:#9cf;margin-left:10px">QQQ/SPX 5分</a><a href="/mbot?s=SPX" style="color:#9cf;margin-left:10px">mBOT 5分</a><a href="/strategy?symbol=QQQ" style="color:#9cf;margin-left:10px">策略雷达</a><a href="/strategy/fly?symbol=SPX" style="color:#9cf;margin-left:10px">蝶式雷达</a><a href="/funds" style="color:#9cf;margin-left:10px">对冲基金</a><a href="/live5" style="color:#9cf;margin-left:10px">QQQ/SPY/SPX 5分实时</a></nav>
+small{color:#3e627c}
+.slb{border-bottom:2px solid #059669}.scb{border-bottom:2px dotted #c2410c}
+nav[style*="#111a"]{background:rgba(255,255,255,.92)!important;border:1px solid rgba(14,116,144,.18);box-shadow:0 2px 10px rgba(14,116,144,.14);backdrop-filter:blur(8px)}
+nav[style*="#111a"] a{color:#0369a1!important}
+nav[style*="#111a"] a[style*="#fff"],nav[style*="#111a"] a[style*="fbbf24"]{color:#0b2545!important;font-weight:700;text-decoration:underline;text-underline-offset:3px}</style></head><body><nav style="position:fixed;bottom:6px;left:8px;z-index:99;font:12px sans-serif;background:#111a;padding:3px 8px;border-radius:6px"><a href="/" style="color:#9cf;margin-right:10px">期权看板</a><a href="/qqq" style="color:#9cf;margin-right:10px">QQQ实时</a><a href="/qqq/chart?s=QQQ" style="color:#9cf;margin-right:10px">关键点位</a><a href="/qqq/radar" style="color:#fbbf24">期权雷达</a><a href="/echo?s=QQQ" style="color:#9cf;margin-left:10px">QQQ/SPX 5分</a><a href="/mbot?s=SPX" style="color:#9cf;margin-left:10px">mBOT 5分</a><a href="/strategy?symbol=QQQ" style="color:#9cf;margin-left:10px">策略雷达</a><a href="/strategy/fly?symbol=SPX" style="color:#9cf;margin-left:10px">蝶式雷达</a><a href="/funds" style="color:#9cf;margin-left:10px">对冲基金</a><a href="/live5" style="color:#9cf;margin-left:10px">QQQ/SPY/SPX 5分实时</a></nav>
 <h2>📈 实时期权信号 & 期权链看板 <small>US Stock VIP MCP</small></h2>
-<div class="card" id="statusbar">连接: <b id="conn">…</b> · 最后更新(北京时间) <b id="lu">-</b> · <span id="errs" style="color:#ef9a9a"></span></div>
+<div class="card" id="statusbar">连接: <b id="conn">…</b> · 最后更新(北京时间) <b id="lu">-</b> · <span id="errs" style="color:#b91c1c"></span></div>
 <div class="card" style="margin-top:8px"><b style="font-size:17px">🔔 实时期权信号</b> <small>谁 · 买卖什么 · 什么时候 (北京时间)</small>
- <input id="flt" placeholder="筛选 交易员/代码 如 kc 或 META" size=24 style="background:#1b1f2a;color:#ddd;border:1px solid #333;padding:5px;margin-left:8px">
+ <input id="flt" placeholder="筛选 交易员/代码 如 kc 或 META" size=24 style="background:#f8fdff;color:#0b2545;border:1px solid #bae0ee;padding:5px;margin-left:8px;border-radius:6px">
  <select id="chf"><option value="">全部频道</option></select> <label><input type="checkbox" id="onlyc">仅含合约</label> <label><input type="checkbox" id="snd" checked>声音</label> <small id="cnt"></small>
 <div id="feed" class="wrap" style="max-height:72vh;margin-top:6px"></div></div>
 <h3 style="margin:18px 0 6px">报价 & 期权链</h3>
-<div class="card" style="margin-top:8px"><b>实时报价</b> <small id="qsrc"></small> <input id="addt" placeholder="添加代码" size=7 style="background:#1b1f2a;color:#ddd;border:1px solid #333"><button onclick="addT()">+</button>
+<div class="card" style="margin-top:8px"><b>实时报价</b> <small id="qsrc"></small> <input id="addt" placeholder="添加代码" size=7 style="background:#f8fdff;color:#0b2545;border:1px solid #bae0ee;border-radius:6px"><button onclick="addT()">+</button>
 <div id="quotes" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px"></div></div>
-<style>.msg{border-bottom:1px solid #242a38;padding:6px 2px;font-size:13px;text-align:left}.msg .h{color:#889;font-size:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}.tm{font-family:monospace;color:#ddd;min-width:46px}.tr{color:#4fc3f7;font-weight:700;font-size:16px}.tag{font-size:11px;color:#889;border:1px solid #333;border-radius:4px;padding:0 4px}.act{border-radius:4px;padding:1px 7px;font-weight:700;color:#fff}.a买入{background:#1e8e5a}.a卖出{background:#c0392b}.a减仓{background:#d68910}.a止损{background:#7d3c98}.ct{background:#ffb74d;color:#000;border-radius:4px;padding:1px 7px;font-weight:700;font-family:monospace}.tx{white-space:pre-wrap;color:#aab;margin-top:3px;font-size:13px}.tk{background:#ffb74d;color:#000;border-radius:4px;padding:0 5px;font-weight:700;margin-left:4px}
-.flash{animation:fl 2s}@keyframes fl{from{background:#5a4b10}to{background:transparent}}.q{min-width:150px}.q b{font-size:18px}</style>
+<style>.msg{border-bottom:1px solid rgba(14,116,144,.14);padding:6px 2px;font-size:13px;text-align:left}.msg .h{color:#3e627c;font-size:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}.tm{font-family:monospace;color:#0b2545;min-width:46px}.tr{color:#0369a1;font-weight:700;font-size:16px}.tag{font-size:11px;color:#3e627c;border:1px solid #bae0ee;border-radius:4px;padding:0 4px}.act{border-radius:4px;padding:1px 7px;font-weight:700;color:#fff}.a买入{background:#1e8e5a}.a卖出{background:#c0392b}.a减仓{background:#d68910}.a止损{background:#7d3c98}.ct{background:#ffb74d;color:#000;border-radius:4px;padding:1px 7px;font-weight:700;font-family:monospace}.tx{white-space:pre-wrap;color:#1e3a52;margin-top:3px;font-size:13px}.tk{background:#ffb74d;color:#000;border-radius:4px;padding:0 5px;font-weight:700;margin-left:4px}
+.flash{animation:fl 2s}@keyframes fl{from{background:#fde9a8}to{background:transparent}}.q{min-width:150px}.q b{font-size:18px}</style>
 <div class="tabs" id="tabs"></div>
 <div class="hdr">
  <div><div id="sym" class="big"></div><span id="px" class="big"></span> <span id="chg"></span></div>
@@ -51,7 +54,7 @@ async function load(){const r=await fetch('/api/chain/'+cur);data=await r.json()
 function render(){const d=data,e=$('exp').value,N=+$('n').value,p=d.price;
  $('sym').textContent=d.symbol;$('px').textContent=f(p);const c=d.change>=0;
  $('chg').innerHTML=`<span class="${c?'up':'dn'}">${c?'+':''}${f(d.change)} (${c?'+':''}${f(d.change_pct)}%)</span>`;
- $('upd').textContent=d.fetched_bj;$('src').innerHTML=d.source+(d.fallback?'<br><span style="color:#ef9a9a">MCP: '+esc(d.fallback).slice(0,140)+'</span>':'');$('sts').innerHTML=(d.source_ts||'-')+(d.cboe_ts?'<br>Cboe: '+d.cboe_ts:'')+'<br><span class="slb">绿=Longbridge</span> <span class="scb">橙=Cboe</span>';
+ $('upd').textContent=d.fetched_bj;$('src').innerHTML=d.source+(d.fallback?'<br><span style="color:#b91c1c">MCP: '+esc(d.fallback).slice(0,140)+'</span>':'');$('sts').innerHTML=(d.source_ts||'-')+(d.cboe_ts?'<br>Cboe: '+d.cboe_ts:'')+'<br><span class="slb">绿=Longbridge</span> <span class="scb">橙=Cboe</span>';
  const m={};d.options.filter(o=>o.expiry==e).forEach(o=>{(m[o.strike]=m[o.strike]||{})[o.type]=o});
  const ks=Object.keys(m).map(Number).sort((a,b)=>a-b);let ai=0;ks.forEach((k,i)=>{if(Math.abs(k-p)<Math.abs(ks[ai]-p))ai=i});
  const vis=ks.slice(Math.max(0,ai-N),ai+N+1),atm=ks[ai];
@@ -66,12 +69,12 @@ function render(){const d=data,e=$('exp').value,N=+$('n').value,p=d.price;
  const SD=d.straddle&&d.straddle[e];if(SD){$('strad').innerHTML='$'+f(SD.straddle)+` (K=${SD.strike})<br><small>C ${f(SD.call)} [${SD.call_src}] + P ${f(SD.put)} [${SD.put_src}]</small>`;$('move').textContent='±'+f(SD.implied_move_pct)+'%';}
  else{const s=(mid(m[atm].C)||0)+(mid(m[atm].P)||0);$('strad').textContent='$'+f(s)+` (K=${atm})`;$('move').textContent='±'+f(s/p*100)+'%';}
  const L=vis.map(String),g=(t,k)=>vis.map(x=>m[x][t]?m[x][t][k]:null);
- draw('c1','bar',L,[{label:'看涨 未平仓',data:g('C','oi'),backgroundColor:'#26c281'},{label:'看跌 未平仓',data:g('P','oi'),backgroundColor:'#ef5350'}],'未平仓量 按行权价');
- draw('c2','bar',L,[{label:'看涨 成交量',data:g('C','volume'),backgroundColor:'#66bb6a'},{label:'看跌 成交量',data:g('P','volume'),backgroundColor:'#ff7043'}],'成交量 按行权价');
+ draw('c1','bar',L,[{label:'看涨 未平仓',data:g('C','oi'),backgroundColor:'#059669'},{label:'看跌 未平仓',data:g('P','oi'),backgroundColor:'#dc2626'}],'未平仓量 按行权价');
+ draw('c2','bar',L,[{label:'看涨 成交量',data:g('C','volume'),backgroundColor:'#10b981'},{label:'看跌 成交量',data:g('P','volume'),backgroundColor:'#ea580c'}],'成交量 按行权价');
  const ivs=t=>vis.map(x=>m[x][t]&&m[x][t].iv>0?m[x][t].iv*100:null);
- draw('c3','line',L,[{label:'看涨 IV%',data:ivs('C'),borderColor:'#26c281',spanGaps:true},{label:'看跌 IV%',data:ivs('P'),borderColor:'#ef5350',spanGaps:true}],'隐含波动率微笑 (IV Smile)');}
+ draw('c3','line',L,[{label:'看涨 IV%',data:ivs('C'),borderColor:'#059669',spanGaps:true},{label:'看跌 IV%',data:ivs('P'),borderColor:'#dc2626',spanGaps:true}],'隐含波动率微笑 (IV Smile)');}
 function draw(id,type,labels,datasets,title){if(charts[id])charts[id].destroy();
- charts[id]=new Chart($(id),{type,data:{labels,datasets},options:{animation:false,plugins:{title:{display:true,text:title,color:'#ccc'},legend:{labels:{color:'#bbb'}}},scales:{x:{ticks:{color:'#889'},grid:{color:'#222'}},y:{ticks:{color:'#889'},grid:{color:'#222'}}}}});}
+ charts[id]=new Chart($(id),{type,data:{labels,datasets},options:{animation:false,plugins:{title:{display:true,text:title,color:'#0b2545'},legend:{labels:{color:'#3e627c'}}},scales:{x:{ticks:{color:'#3e627c'},grid:{color:'#d5ebf4'}},y:{ticks:{color:'#3e627c'},grid:{color:'#d5ebf4'}}}}});}
 
 let chf='';const esc=s=>(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const pad=n=>String(n).padStart(2,'0');

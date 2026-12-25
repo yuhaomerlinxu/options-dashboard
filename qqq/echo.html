@@ -5,31 +5,34 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>QQQ / SPX 5m</title>
 <style>
-html,body{margin:0;background:#000;color:#e8e8e8;font-family:-apple-system,"PingFang SC",system-ui,sans-serif;height:100%;overflow:hidden}
-a{color:#9cf;text-decoration:none}
+html,body{margin:0;background:#e3f3fa;background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:#0b2545;font-family:-apple-system,"PingFang SC",system-ui,sans-serif;height:100%;overflow:hidden}
+a{color:#0369a1;text-decoration:none}
 #wrap{display:flex;flex-direction:column;height:100%;padding:18px 22px 36px;box-sizing:border-box}
 #hdr{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:8px;flex-shrink:0}
 #left{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 #sym{font-size:32px;font-weight:700;letter-spacing:-0.03em}
-#meta{color:#8a8a8a;font-size:16px}
+#meta{color:#3e627c;font-size:16px}
 #px{font-size:32px;font-weight:650;letter-spacing:-0.03em}
 #chg{font-size:13px;font-weight:600;padding:3px 8px;border-radius:999px;margin-left:6px}
-#chg.dn{background:#3a1216;color:#f07178}#chg.up{background:#10291c;color:#3ecf8e}
-#asof{color:#8a8a8a;font-size:15px;white-space:nowrap}
+#chg.dn{background:#fde4e7;color:#be123c}#chg.up{background:#dcf5ea;color:#047857}
+#asof{color:#3e627c;font-size:15px;white-space:nowrap}
 #tog{display:flex;gap:6px;margin-left:8px}
-#tog a{padding:3px 10px;border-radius:999px;font-size:13px;border:1px solid #222;color:#aaa}
-#tog a.on{background:#161616;color:#fff;border-color:#333}
-#leg{font-size:12px;color:#8d8d8d;margin:2px 0 6px;flex-shrink:0}
+#tog a{padding:3px 10px;border-radius:999px;font-size:13px;border:1px solid #bae0ee;color:#3e627c;background:rgba(255,255,255,.7)}
+#tog a.on{background:#0284c7;color:#fff;border-color:#0369a1}
+#leg{font-size:12px;color:#3e627c;margin:2px 0 6px;flex-shrink:0}
 #leg b{font-weight:600}
-#leg .cloud{color:#8d8d8d}#leg .vw{color:#9a9a9a}#leg .gex{color:#7d7d7d}
-#leg .anc{color:#3ee07a;margin-left:8px}
+#leg .cloud{color:#3e627c}#leg .vw{color:#3e627c}#leg .gex{color:#3e627c}
+#leg .anc{color:#059669;margin-left:8px}
 #chart{flex:1.7;min-height:280px;position:relative}
 #flow{height:88px;position:relative;flex-shrink:0}
 #rsi{height:100px;position:relative;flex-shrink:0}
-#flab,#rlab{position:absolute;left:8px;top:4px;z-index:4;font-size:12px;color:#8d8d8d;pointer-events:none}
-#flab b{color:#ccc;font-weight:600}
-#note{font-size:11px;color:#555;margin-top:6px;flex-shrink:0}
-.err{color:#f07178;padding:20px}
+#flab,#rlab{position:absolute;left:8px;top:4px;z-index:4;font-size:12px;color:#3e627c;pointer-events:none}
+#flab b{color:#0b2545;font-weight:600}
+#note{font-size:11px;color:#4a6b82;margin-top:6px;flex-shrink:0}
+.err{color:#dc2626;padding:20px}
+nav[style*="#111a"]{background:rgba(255,255,255,.92)!important;border:1px solid rgba(14,116,144,.18);box-shadow:0 2px 10px rgba(14,116,144,.14);backdrop-filter:blur(8px)}
+nav[style*="#111a"] a{color:#0369a1!important}
+nav[style*="#111a"] a[style*="#fff"],nav[style*="#111a"] a[style*="fbbf24"]{color:#0b2545!important;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 #ov,#rov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 </style>
 </head>
@@ -123,11 +126,11 @@ let ch, cs, vw, fl, rc, rs, kd=null, cmap=[], real=[], lines=[];
 function init(){
   const common = {
     autoSize:true,
-    layout:{background:{color:'#000'}, textColor:'#7a7a7a', fontSize:11},
-    grid:{vertLines:{color:'#141414'}, horzLines:{color:'#141414'}},
+    layout:{background:{color:'#f8fdff'}, textColor:'#3e627c', fontSize:11},
+    grid:{vertLines:{color:'#dceef6'}, horzLines:{color:'#dceef6'}},
     rightPriceScale:{borderVisible:false, scaleMargins:{top:0.06, bottom:0.06}},
     timeScale:{borderVisible:false, timeVisible:true, secondsVisible:false, rightOffset:4, tickMarkFormatter:fmtTick},
-    crosshair:{vertLine:{color:'#333', width:1, style:0, labelBackgroundColor:'#222'}, horzLine:{color:'#333', width:1, style:0, labelBackgroundColor:'#222'}},
+    crosshair:{vertLine:{color:'#7fa9bf', width:1, style:0, labelBackgroundColor:'#0b4f7a'}, horzLine:{color:'#7fa9bf', width:1, style:0, labelBackgroundColor:'#0b4f7a'}},
   };
   ch = LightweightCharts.createChart($('chart'), Object.assign({}, common, {localization:{timeFormatter:fmtCross, locale:'en-US'}, rightPriceScale:Object.assign({}, common.rightPriceScale, {scaleMargins:{top:0.04,bottom:0.08}})}));
   cs = ch.addCandlestickSeries({
@@ -135,7 +138,7 @@ function init(){
     wickUpColor:'#3d8f7a', wickDownColor:'#c45c5c',
     lastValueVisible:true, priceLineVisible:false
   });
-  vw = ch.addLineSeries({color:'#8d8d8d', lineWidth:1, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false});
+  vw = ch.addLineSeries({color:'#64748b', lineWidth:1, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false});
   ch.timeScale().subscribeVisibleLogicalRangeChange(()=>drawCloud());
   new ResizeObserver(()=>drawCloud()).observe($('chart'));
 
@@ -144,14 +147,14 @@ function init(){
     handleScroll:false, handleScale:false,
     timeScale:{visible:false, borderVisible:false, rightOffset:4},
     rightPriceScale:Object.assign({}, common.rightPriceScale, {scaleMargins:margins, minimumWidth:60}),
-    grid:{vertLines:{color:'#141414'}, horzLines:{color:'#1a1a1a'}},
+    grid:{vertLines:{color:'#dceef6'}, horzLines:{color:'#dceef6'}},
   }));
   const fc = sub($('flow'), {top:0.15,bottom:0.15});
   fl = fc.addHistogramSeries({priceLineVisible:false, lastValueVisible:false});
   rc = sub($('rsi'), {top:0.1,bottom:0.1});
   rs = rc.addLineSeries({color:'#d9897a', lineWidth:1, priceLineVisible:false, lastValueVisible:true,
     autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})});
-  [{p:70,c:'rgba(180,180,180,.45)'},{p:30,c:'rgba(180,180,180,.45)'},{p:50,c:'rgba(80,80,80,.35)'}].forEach(x=>{
+  [{p:70,c:'rgba(62,98,124,.5)'},{p:30,c:'rgba(62,98,124,.5)'},{p:50,c:'rgba(62,98,124,.3)'}].forEach(x=>{
     rs.createPriceLine({price:x.p, color:x.c, lineWidth:1, lineStyle:2, axisLabelVisible:false});
   });
   ch.applyOptions({rightPriceScale:{minimumWidth:60}});
@@ -235,8 +238,8 @@ function applyGex(g){
     $('leg').innerHTML='<span class="cloud">BT Cloud</span>  ·  <span class="vw">VWAP</span>  ·  <span class="gex">GEX levels</span>'+msg;
     return;
   }
-  add(g.anchor,'#3ee07a','Anchor',0,2);
-  add(g.drift,'#e8c44d','Drift',2,1);
+  add(g.anchor,'#059669','Anchor',0,2);
+  add(g.drift,'#a16207','Drift',2,1);
   (g.others||[]).forEach(p=>add(p,'#4a4560','',2,1));
   const anc=g.anchor!=null?(+g.anchor).toFixed(2):'—';
   $('leg').innerHTML='<span class="cloud">BT Cloud</span>  ·  <span class="vw">VWAP</span>  ·  <span class="gex">GEX levels</span>  <span class="anc">Anchor '+anc+'</span>';
@@ -250,7 +253,7 @@ function render(d){
   $('chg').textContent=(up?'+':'')+Number(pct).toFixed(2)+'%';
   $('asof').textContent=d.asof_et||'';
   const lastR=d.rsi && d.rsi.length ? d.rsi[d.rsi.length-1] : null;
-  $('rlab').innerHTML='RSI 14  <span style="color:'+(lastR>=50?'#4db6a0':'#d9897a')+'">'+(lastR==null?'—':lastR.toFixed(1))+'</span>';
+  $('rlab').innerHTML='RSI 14  <span style="color:'+(lastR>=50?'#059669':'#c2410c')+'">'+(lastR==null?'—':lastR.toFixed(1))+'</span>';
   $('flab').innerHTML='Net flow  <b>'+(d.flow_last_lbl||'—')+'</b> &nbsp; Day  <b>'+(d.flow_day_lbl||'—')+'</b>';
   const note=[d.flow_note||'', d.gex&&d.gex.source?('GEX: '+d.gex.source+(d.gex.exps?' · 到期 '+(d.gex.exps.join(', ')):'')+(d.gex.asof?' · '+d.gex.asof:'')):'', 'K线: Longbridge 5分钟常规时段（09:30–16:00 ET）· 最近 3 个交易日'].filter(Boolean);
   $('note').textContent=note.join('  ·  ');

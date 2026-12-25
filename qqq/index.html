@@ -1,24 +1,27 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QQQ 实时</title>
-<style>html,body{overflow-x:hidden;max-width:100vw}*{box-sizing:border-box}.card{overflow:hidden}pre{word-break:break-all}body{background:#0e1117;color:#e6e6e6;font-family:-apple-system,"PingFang SC",sans-serif;margin:0;padding:12px}
-.card{background:#1a1f2b;border-radius:10px;padding:12px;margin-bottom:12px}.big{font-size:36px;font-weight:bold}
-.up{color:#26c281}.down{color:#ff4d4f}.row{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}.muted{color:#888;font-size:12px}
-button{background:#2d6cdf;color:#fff;border:0;border-radius:8px;padding:10px;width:100%;font-size:16px;margin-bottom:12px}
-.sig{border-left:4px solid;padding:8px;margin:8px 0;background:#141821;border-radius:6px;font-size:13px}.bull{border-color:#26c281}.bear{border-color:#ff4d4f}
-@keyframes fl{0%,100%{background:#0e1117}50%{background:#7a5c00}}.flash{animation:fl .5s 8}pre{white-space:pre-wrap;margin:4px 0;font-size:12px;color:#bbb}</style></head>
+<style>html,body{overflow-x:hidden;max-width:100vw}*{box-sizing:border-box}.card{overflow:hidden}pre{word-break:break-all}body{background:#e3f3fa;background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:#0b2545;font-family:-apple-system,"PingFang SC",sans-serif;margin:0;padding:12px}
+.card{background:rgba(255,255,255,.88);border:1px solid rgba(14,116,144,.18);box-shadow:0 4px 16px rgba(14,116,144,.10);border-radius:10px;padding:12px;margin-bottom:12px}.big{font-size:36px;font-weight:bold}
+.up{color:#059669}.down{color:#dc2626}.row{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}.muted{color:#3e627c;font-size:12px}
+button{background:#0284c7;color:#fff;border:0;border-radius:8px;padding:10px;width:100%;font-size:16px;margin-bottom:12px}
+.sig{border-left:4px solid;padding:8px;margin:8px 0;background:#eef8fc;border-radius:6px;font-size:13px}.bull{border-color:#059669}.bear{border-color:#dc2626}
+@keyframes fl{0%,100%{background:#e3f3fa}50%{background:#fde9a8}}.flash{animation:fl .5s 8}pre{white-space:pre-wrap;margin:4px 0;font-size:12px;color:#1e3a52}
+nav[style*="#111a"]{background:rgba(255,255,255,.92)!important;border:1px solid rgba(14,116,144,.18);box-shadow:0 2px 10px rgba(14,116,144,.14);backdrop-filter:blur(8px)}
+nav[style*="#111a"] a{color:#0369a1!important}
+nav[style*="#111a"] a[style*="#fff"],nav[style*="#111a"] a[style*="fbbf24"]{color:#0b2545!important;font-weight:700;text-decoration:underline;text-underline-offset:3px}</style></head>
 <body><nav style="position:fixed;bottom:6px;left:8px;z-index:99;font:12px sans-serif;background:#111a;padding:3px 8px;border-radius:6px"><a href="/" style="color:#9cf;margin-right:10px">期权看板</a><a href="/qqq" style="color:#9cf;margin-right:10px">QQQ实时</a><a href="/qqq/chart?s=QQQ" style="color:#9cf;margin-right:10px">关键点位</a><a href="/qqq/radar" style="color:#fbbf24">期权雷达</a><a href="/echo?s=QQQ" style="color:#9cf;margin-left:10px">QQQ/SPX 5分</a><a href="/mbot?s=SPX" style="color:#9cf;margin-left:10px">mBOT 5分</a><a href="/strategy?symbol=QQQ" style="color:#9cf;margin-left:10px">策略雷达</a><a href="/strategy/fly?symbol=SPX" style="color:#9cf;margin-left:10px">蝶式雷达</a><a href="/funds" style="color:#9cf;margin-left:10px">对冲基金</a></nav><a href="/qqq/chart?s=QQQ" style="position:fixed;top:6px;right:8px;z-index:9;color:#5b9cff;font-size:13px">多股K线·关键位 →</a><a href="/qqq/radar" style="position:fixed;top:26px;right:8px;z-index:9;color:#fbbf24;font-size:13px">📡 期权雷达 →</a><button id="snd">🔔 点击开启声音</button>
 <div class="card"><div class="muted" id="slab">QQQ</div><div id="last" class="big">--</div><div id="chg"></div>
 <div class="row"><span>今日最高</span><span id="hi">--</span></div><div class="row"><span>今日最低</span><span id="lo">--</span></div>
 <div class="row"><span>昨收</span><span id="pc">--</span></div></div>
-<div class="card" style="padding:6px"><div class="muted" id="kinfo">3分钟K线 · EMA<span style="color:#f5c542">10</span>/<span style="color:#ff8a65">60</span>/<span style="color:#e0e0e0">120</span> · <span style="color:#b388ff">VWAP</span></div><div id="emlg" style="font-size:12px;padding:2px 4px;color:#bbb">EMA EMA7 EMA20 EMA30 EMA70 EMA110 EMA250</div><div id="chart" style="height:50vh;position:relative"><canvas id="emcv" style="position:absolute;left:0;top:0;pointer-events:none;z-index:3"></canvas></div>
-<div class="muted" id="rsil" style="margin-top:2px">RSI(14) <span style="color:#f5c542">--</span></div><div id="rsic" style="height:12vh"></div>
-<div class="muted" id="stl">StochRSI(14,14,3,3) <span style="color:#4fc3f7">K --</span> <span style="color:#ff8a65">D --</span></div><div id="stc" style="height:12vh"></div><div class="muted" id="et"></div></div>
+<div class="card" style="padding:6px"><div class="muted" id="kinfo">3分钟K线 · EMA<span style="color:#b45309">10</span>/<span style="color:#c2410c">60</span>/<span style="color:#475569">120</span> · <span style="color:#7c3aed">VWAP</span></div><div id="emlg" style="font-size:12px;padding:2px 4px;color:#3e627c">EMA EMA7 EMA20 EMA30 EMA70 EMA110 EMA250</div><div id="chart" style="height:50vh;position:relative"><canvas id="emcv" style="position:absolute;left:0;top:0;pointer-events:none;z-index:3"></canvas></div>
+<div class="muted" id="rsil" style="margin-top:2px">RSI(14) <span style="color:#b45309">--</span></div><div id="rsic" style="height:12vh"></div>
+<div class="muted" id="stl">StochRSI(14,14,3,3) <span style="color:#0284c7">K --</span> <span style="color:#c2410c">D --</span></div><div id="stc" style="height:12vh"></div><div class="muted" id="et"></div></div>
 <div class="card" id="ext"></div><div class="card" id="opt" style="display:none"></div>
 <div class="card"><b>QQQ 信号（新规则）</b><div id="sigs" class="muted">暂无信号</div></div>
 <div class="muted" id="ts"></div>
 <script src="/qqq/static/lwc.js"></script>
 <script>
 /* EMA7 line + EMA20/30 blue cloud + EMA110/250 yellow cloud, all on the 3m bars shown */
-const EMX={P:[7,20,30,70,110,250],C:{7:'#e0e0e0',20:'#2f7bff',30:'#2f7bff',70:'#26c6da',110:'#d4a017',250:'#d4a017'},s:{},v:{},T:[],
+const EMX={P:[7,20,30,70,110,250],C:{7:'#475569',20:'#2563eb',30:'#2563eb',70:'#0e7490',110:'#a16207',250:'#a16207'},s:{},v:{},T:[],
 emaA(c,n){const k=2/(n+1),o=[];let e=null;c.forEach((x,i)=>{e=e==null?x:x*k+e*(1-k);o.push(e)});return o},
 init(){[7,20,30,110,250].forEach(n=>this.s[n]=ch.addLineSeries({color:this.C[n],lineWidth:n==7?1:1,lineStyle:0,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}));
  ch.timeScale().subscribeVisibleLogicalRangeChange(()=>this.draw());new ResizeObserver(()=>this.draw()).observe($('chart'));
@@ -57,17 +60,17 @@ const a=d.alerts||[];curAlerts=a;if(cs){setMarkers();liveBar(q)}renderSigs();if(
 
 const BASE=location.pathname.replace(/\/$/,''),OFF=8*3600,DEMO=new URLSearchParams(location.search).has('demo');
 let ch,cs,vs,em={},vw,hiL,loL,curAlerts=[],kd=null;
-function initChart(){const el=$('chart');ch=LightweightCharts.createChart(el,{autoSize:true,layout:{background:{color:'#1a1f2b'},textColor:'#bbb'},grid:{vertLines:{color:'#262c3a'},horzLines:{color:'#262c3a'}},timeScale:{timeVisible:true,secondsVisible:false,rightOffset:3},rightPriceScale:{scaleMargins:{top:.05,bottom:.25}},crosshair:{mode:0}});
+function initChart(){const el=$('chart');ch=LightweightCharts.createChart(el,{autoSize:true,layout:{background:{color:'#f8fdff'},textColor:'#3e627c'},grid:{vertLines:{color:'#dceef6'},horzLines:{color:'#dceef6'}},timeScale:{timeVisible:true,secondsVisible:false,rightOffset:3},rightPriceScale:{scaleMargins:{top:.05,bottom:.25}},crosshair:{mode:0}});
 cs=ch.addCandlestickSeries({upColor:'#26c281',downColor:'#ff4d4f',borderVisible:false,wickUpColor:'#26c281',wickDownColor:'#ff4d4f'});
 vs=ch.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol',lastValueVisible:false,priceLineVisible:false});ch.priceScale('vol').applyOptions({scaleMargins:{top:.8,bottom:0}});
-[[10,'#f5c542'],[60,'#ff8a65'],[120,'#e0e0e0']].forEach(([n,c])=>em[n]=ch.addLineSeries({color:c,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}));
-EMX.init();vw=ch.addLineSeries({color:'#b388ff',lineWidth:2,priceLineVisible:false,lastValueVisible:false});
+[[10,'#b45309'],[60,'#c2410c'],[120,'#475569']].forEach(([n,c])=>em[n]=ch.addLineSeries({color:c,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}));
+EMX.init();vw=ch.addLineSeries({color:'#7c3aed',lineWidth:2,priceLineVisible:false,lastValueVisible:false});
 ch.subscribeCrosshairMove(p=>{if(!p.time)return;const t=new Date((p.time-OFF)*1000);$('et').textContent='美东 '+t.toLocaleTimeString('en-US',{timeZone:'America/New_York',hour12:false})+' ET · 北京 '+t.toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})})}
 let rc,rs,sc,sk,sd;
-function sub(id){const c=LightweightCharts.createChart($(id),{autoSize:true,layout:{background:{color:'#1a1f2b'},textColor:'#bbb'},grid:{vertLines:{color:'#262c3a'},horzLines:{color:'#262c3a'}},timeScale:{visible:false,rightOffset:3},rightPriceScale:{minimumWidth:60},crosshair:{mode:0},handleScroll:false,handleScale:false});return c}
-function hl(s,v,o){s.createPriceLine({price:v,color:o?'rgba(200,200,200,.6)':'rgba(200,200,200,.25)',lineStyle:2,lineWidth:1,axisLabelVisible:false})}
-function initSub(){ch.applyOptions({rightPriceScale:{minimumWidth:60}});rc=sub('rsic');rs=rc.addLineSeries({color:'#f5c542',lineWidth:1,priceLineVisible:false,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})});hl(rs,70,1);hl(rs,30,1);hl(rs,50,0);
-sc=sub('stc');const ap=()=>({priceRange:{minValue:0,maxValue:100}});sk=sc.addLineSeries({color:'#4fc3f7',lineWidth:1,priceLineVisible:false,autoscaleInfoProvider:ap});sd=sc.addLineSeries({color:'#ff8a65',lineWidth:1,priceLineVisible:false,autoscaleInfoProvider:ap});hl(sk,80,1);hl(sk,20,1);
+function sub(id){const c=LightweightCharts.createChart($(id),{autoSize:true,layout:{background:{color:'#f8fdff'},textColor:'#3e627c'},grid:{vertLines:{color:'#dceef6'},horzLines:{color:'#dceef6'}},timeScale:{visible:false,rightOffset:3},rightPriceScale:{minimumWidth:60},crosshair:{mode:0},handleScroll:false,handleScale:false});return c}
+function hl(s,v,o){s.createPriceLine({price:v,color:o?'rgba(62,98,124,.6)':'rgba(62,98,124,.28)',lineStyle:2,lineWidth:1,axisLabelVisible:false})}
+function initSub(){ch.applyOptions({rightPriceScale:{minimumWidth:60}});rc=sub('rsic');rs=rc.addLineSeries({color:'#b45309',lineWidth:1,priceLineVisible:false,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})});hl(rs,70,1);hl(rs,30,1);hl(rs,50,0);
+sc=sub('stc');const ap=()=>({priceRange:{minValue:0,maxValue:100}});sk=sc.addLineSeries({color:'#0284c7',lineWidth:1,priceLineVisible:false,autoscaleInfoProvider:ap});sd=sc.addLineSeries({color:'#c2410c',lineWidth:1,priceLineVisible:false,autoscaleInfoProvider:ap});hl(sk,80,1);hl(sk,20,1);
 ch.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r){rc.timeScale().setVisibleLogicalRange(r);sc.timeScale().setVisibleLogicalRange(r)}})}
 function rsiCalc(c,n){const o=Array(c.length).fill(null);if(c.length<=n)return o;let g=0,l=0;for(let i=1;i<=n;i++){const d=c[i]-c[i-1];d>0?g+=d:l-=d}g/=n;l/=n;o[n]=l?100-100/(1+g/l):100;
 for(let i=n+1;i<c.length;i++){const d=c[i]-c[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n;o[i]=l?100-100/(1+g/l):100}return o}
@@ -75,7 +78,7 @@ function sma(a,n){return a.map((v,i)=>{if(v==null||i<n-1)return null;let s=0;for
 function stoch(r,n){return r.map((v,i)=>{if(v==null||i<n-1)return null;const w=r.slice(i-n+1,i+1);if(w.includes(null))return null;const lo=Math.min(...w),hi=Math.max(...w);return hi>lo?(v-lo)/(hi-lo)*100:50})}
 function updSub(d){const T=d.bars.map(b=>b.t+OFF),r=rsiCalc(d.bars.map(b=>b.c),14),k=sma(stoch(r,14),3),dd=sma(k,3);
 const ser=a=>T.map((t,i)=>a[i]==null?{time:t}:{time:t,value:a[i]});rs.setData(ser(r));sk.setData(ser(k));sd.setData(ser(dd));
-const L=a=>{const v=a[a.length-1];return v==null?'--':v.toFixed(1)};$('rsil').innerHTML='RSI(14) <span style="color:#f5c542">'+L(r)+'</span> · 70/30';$('stl').innerHTML='StochRSI(14,14,3,3) <span style="color:#4fc3f7">K '+L(k)+'</span> <span style="color:#ff8a65">D '+L(dd)+'</span> · 80/20';
+const L=a=>{const v=a[a.length-1];return v==null?'--':v.toFixed(1)};$('rsil').innerHTML='RSI(14) <span style="color:#b45309">'+L(r)+'</span> · 70/30';$('stl').innerHTML='StochRSI(14,14,3,3) <span style="color:#0284c7">K '+L(k)+'</span> <span style="color:#c2410c">D '+L(dd)+'</span> · 80/20';
 const lr=ch.timeScale().getVisibleLogicalRange();if(lr){rc.timeScale().setVisibleLogicalRange(lr);sc.timeScale().setVisibleLogicalRange(lr)}}
 let sigKey=null;
 function renderSigs(){const ml=((kd&&kd.mtf_signals)||[]).slice().reverse();if(!kd)return;$('sigs').innerHTML=ml.length?ml.map(s=>{const b=s.direction==='bullish';return `<div class="sig ${b?'bull':'bear'}"><b>策略：${esc(s.strategy||'新规则')}</b> · <b class="${b?'up':'down'}">${b?'▲ 买 CALL':'▼ 买 PUT'}</b> @ ${esc(s.price)}<br>时间：${esc(s.trigger_time_bj)}（北京）</div>`}).join(''):'暂无信号';
@@ -100,8 +103,8 @@ if(window.LightweightCharts){initChart();initSub();loadK();setInterval(()=>{if(!
 
 let KL=[],KV=null;
 function drawKL(){if(!cs||!KV)return;KL.forEach(l=>cs.removePriceLine(l));KL=[];const v=KV;const A=(p,c,t,st)=>{if(p!=null)KL.push(cs.createPriceLine({price:+p,color:c,lineWidth:1,lineStyle:st??2,axisLabelVisible:true,title:t+' - '+(+p).toFixed(2)}))};
- A(v.iv_p2,'#b388ff','隐含波动 +2σ');A(v.iv_p1,'#b388ff','隐含波动 +1σ');A(v.iv_m1,'#b388ff','隐含波动 -1σ');A(v.iv_m2,'#b388ff','隐含波动 -2σ');
- A(v.call_wall,'#ff4d4f','日内压力位',0);A(v.put_wall,'#26c281','日内支撑位',0);A(v.gamma_flip,'#ffd600','伽马场',0);A(v.max_pain,'#ffab00','多空分界线',1)}
+ A(v.iv_p2,'#7c3aed','隐含波动 +2σ');A(v.iv_p1,'#7c3aed','隐含波动 +1σ');A(v.iv_m1,'#7c3aed','隐含波动 -1σ');A(v.iv_m2,'#7c3aed','隐含波动 -2σ');
+ A(v.call_wall,'#ff4d4f','日内压力位',0);A(v.put_wall,'#26c281','日内支撑位',0);A(v.gamma_flip,'#a16207','伽马场',0);A(v.max_pain,'#c2410c','多空分界线',1)}
 async function loadKL(){try{const v=await (await fetch(BASE+'/levels?s=QQQ',{cache:'no-store',headers:{'ngrok-skip-browser-warning':'1'}})).json();if(v.pending||v.retry){setTimeout(loadKL,4000);return}if(v.has_options){KV=v;drawKL()}}catch(e){setTimeout(loadKL,10000)}}
 loadKL();setInterval(loadKL,120000);
 poll();setInterval(poll,1000);

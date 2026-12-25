@@ -1,20 +1,24 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><title>期权雷达 · Options Radar</title>
 <style>
-body{margin:0;background:#0b0f17;color:#d8dee9;font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
-header{position:sticky;top:0;background:#111827;padding:10px 12px;border-bottom:1px solid #1f2937;z-index:2}
-h1{font-size:17px;margin:0}a{color:#60a5fa}.mut{color:#8b95a7;font-size:12px}
-.wrap{padding:10px;max-width:900px;margin:auto}.card{background:#121a27;border:1px solid #1f2a3a;border-radius:12px;padding:12px;margin:10px 0}
+body{margin:0;background:#e3f3fa;background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:#0b2545;font:14px/1.5 -apple-system,"PingFang SC",sans-serif}
+header{position:sticky;top:0;background:rgba(248,253,255,.92);padding:10px 12px;border-bottom:1px solid rgba(14,116,144,.18);z-index:2;backdrop-filter:blur(8px)}
+h1{font-size:17px;margin:0}a{color:#0369a1}.mut{color:#3e627c;font-size:12px}
+.wrap{padding:10px;max-width:900px;margin:auto}.card{background:rgba(255,255,255,.88);border:1px solid rgba(14,116,144,.18);border-radius:12px;padding:12px;margin:10px 0;box-shadow:0 4px 16px rgba(14,116,144,.10)}
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;margin-right:4px}
-.CallDiagonal{background:#064e3b;color:#6ee7b7}.PutDiagonal{background:#7f1d1d;color:#fca5a5}.CallCalendar{background:#1e3a8a;color:#93c5fd}.PutCalendar{background:#581c87;color:#d8b4fe}
-table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}td,th{padding:3px 4px;border-bottom:1px solid #1f2a3a;text-align:right}td:first-child,th:first-child{text-align:left}
-.buy{color:#34d399}.sell{color:#f87171}.sc{font-size:20px;font-weight:700;color:#fbbf24;float:right}
-select,button{background:#1f2937;color:#d8dee9;border:1px solid #374151;border-radius:6px;padding:4px 8px}
-details{margin-top:6px}.warn{color:#fbbf24}
-.card{background:#111a2e;border-color:#1e2b45}.rk{color:#22d3ee;font-weight:600}.hd{display:flex;justify-content:space-between;align-items:center;margin:4px 0}
-.sn{font-size:22px;font-weight:700}.sb{display:flex;align-items:center;gap:6px}.bar{width:70px;height:6px;background:#1f2937;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:#22c55e}
-hr{border:0;border-top:1px solid #1e2b45}.leg{display:grid;grid-template-columns:48px 1fr 1fr 70px;padding:4px 0;font-size:15px}.leg span:last-child{text-align:right}
-.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}.m{background:#0d1526;border-radius:8px;padding:6px}.m div:last-child{font-weight:700;font-size:15px}
+.CallDiagonal{background:#dcf5ea;color:#047857}.PutDiagonal{background:#fde4e7;color:#be123c}.CallCalendar{background:#dbeefe;color:#1d4ed8}.PutCalendar{background:#f0e6fd;color:#6d28d9}
+table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}td,th{padding:3px 4px;border-bottom:1px solid rgba(14,116,144,.14);text-align:right}td:first-child,th:first-child{text-align:left}
+.buy{color:#059669}.sell{color:#dc2626}.sc{font-size:20px;font-weight:700;color:#b45309;float:right}
+select,button{background:#f8fdff;color:#0b2545;border:1px solid #bae0ee;border-radius:6px;padding:4px 8px}
+details{margin-top:6px}.warn{color:#b45309}
+.card{background:rgba(255,255,255,.88);border-color:rgba(14,116,144,.18)}.rk{color:#0284c7;font-weight:600}.hd{display:flex;justify-content:space-between;align-items:center;margin:4px 0}
+.sn{font-size:22px;font-weight:700}.sb{display:flex;align-items:center;gap:6px}.bar{width:70px;height:6px;background:#dceef6;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:#059669}
+hr{border:0;border-top:1px solid rgba(14,116,144,.16)}.leg{display:grid;grid-template-columns:48px 1fr 1fr 70px;padding:4px 0;font-size:15px}.leg span:last-child{text-align:right}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}.m{background:#e8f5fb;border:1px solid rgba(14,116,144,.12);border-radius:8px;padding:6px}.m div:last-child{font-weight:700;font-size:15px}
+
+nav[style*="#111a"]{background:rgba(255,255,255,.92)!important;border:1px solid rgba(14,116,144,.18);box-shadow:0 2px 10px rgba(14,116,144,.14);backdrop-filter:blur(8px)}
+nav[style*="#111a"] a{color:#0369a1!important}
+nav[style*="#111a"] a[style*="#fff"],nav[style*="#111a"] a[style*="fbbf24"]{color:#0b2545!important;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 </style></head><body><nav style="position:fixed;bottom:6px;left:8px;z-index:99;font:12px sans-serif;background:#111a;padding:3px 8px;border-radius:6px"><a href="/" style="color:#9cf;margin-right:10px">期权看板</a><a href="/qqq" style="color:#9cf;margin-right:10px">QQQ实时</a><a href="/qqq/chart?s=QQQ" style="color:#9cf;margin-right:10px">关键点位</a><a href="/qqq/radar" style="color:#fbbf24">期权雷达</a><a href="/echo?s=QQQ" style="color:#9cf;margin-left:10px">QQQ/SPX 5分</a><a href="/mbot?s=SPX" style="color:#9cf;margin-left:10px">mBOT 5分</a><a href="/strategy?symbol=QQQ" style="color:#9cf;margin-left:10px">策略雷达</a><a href="/strategy/fly?symbol=SPX" style="color:#9cf;margin-left:10px">蝶式雷达</a><a href="/funds" style="color:#9cf;margin-left:10px">对冲基金</a></nav>
 <header><h1>📡 期权雷达 <span class="mut">日历/对角价差 每日Top5</span></h1>
 <div class="mut"><a href="/qqq">← QQQ</a> · <a href="/qqq/chart">图表</a> · 日期 <select id="d"></select> <button id="rf">刷新</button> <span id="st"></span></div></header>
@@ -38,11 +42,11 @@ const SN={'Call Diagonal':'看涨对角','Put Diagonal':'看跌对角','Call Cal
 function svg(x){const c=x.curve,W=320,H=130,P=22;const xs=c.map(p=>p[0]),ys=c.map(p=>p[1]);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys,0),y1=Math.max(...ys,0);
 const X=v=>P+(v-x0)/(x1-x0)*(W-2*P),Y=v=>H-P-(v-y0)/(y1-y0||1)*(H-2*P);const d=c.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
 const pos=c.map(p=>X(p[0]).toFixed(1)+','+Y(Math.max(p[1],0)).toFixed(1)).join(' ');
-return `<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="${P}" x2="${W-P}" y1="${Y(0)}" y2="${Y(0)}" stroke="#475569" stroke-dasharray="3"/>
-<polygon points="${X(x0)},${Y(0)} ${pos} ${X(x1)},${Y(0)}" fill="#10b98133"/><path d="${d}" fill="none" stroke="#22d3ee" stroke-width="2"/>
-<line x1="${X(x.spot)}" x2="${X(x.spot)}" y1="${P/2}" y2="${H-P}" stroke="#fbbf24" stroke-dasharray="2"/><text x="${X(x.spot)+3}" y="${P}" fill="#fbbf24" font-size="10">现价 ${f(x.spot)}</text>
-<text x="${P}" y="${H-6}" fill="#8b95a7" font-size="10">${f(x0,0)}</text><text x="${W-P}" y="${H-6}" fill="#8b95a7" font-size="10" text-anchor="end">${f(x1,0)}</text>
-<text x="2" y="${Y(y1)+4}" fill="#34d399" font-size="10">+$${f(y1,0)}</text><text x="2" y="${Y(y0)}" fill="#f87171" font-size="10">-$${f(-y0,0)}</text></svg>`}
+return `<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="${P}" x2="${W-P}" y1="${Y(0)}" y2="${Y(0)}" stroke="#7fa9bf" stroke-dasharray="3"/>
+<polygon points="${X(x0)},${Y(0)} ${pos} ${X(x1)},${Y(0)}" fill="#05966933"/><path d="${d}" fill="none" stroke="#0891b2" stroke-width="2"/>
+<line x1="${X(x.spot)}" x2="${X(x.spot)}" y1="${P/2}" y2="${H-P}" stroke="#b45309" stroke-dasharray="2"/><text x="${X(x.spot)+3}" y="${P}" fill="#b45309" font-size="10">现价 ${f(x.spot)}</text>
+<text x="${P}" y="${H-6}" fill="#3e627c" font-size="10">${f(x0,0)}</text><text x="${W-P}" y="${H-6}" fill="#3e627c" font-size="10" text-anchor="end">${f(x1,0)}</text>
+<text x="2" y="${Y(y1)+4}" fill="#059669" font-size="10">+$${f(y1,0)}</text><text x="2" y="${Y(y0)}" fill="#dc2626" font-size="10">-$${f(-y0,0)}</text></svg>`}
 function card(x,i){const sc=x.score10??(x.score/10),leg=l=>`<div class="leg"><b class="${l.side=='BUY'?'buy':'sell'}">${l.side}</b><span>${l.expiry}</span><b>${l.strike}${l.type[0]}×1</b><span>$${f(l.last)}</span></div>`;
 const m=(k,v,c='')=>`<div class="m"><div class="mut">${k}</div><div class="${c}">${v}</div></div>`;
 return `<div class="card"><div class="rk">推荐 ${String(i+1).padStart(2,'0')} · ${x.symbol} <span class="mut">现价 $${f(x.spot)}</span></div>

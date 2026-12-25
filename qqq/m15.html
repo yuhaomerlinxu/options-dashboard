@@ -1,17 +1,17 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>QQQ / SPX 15分钟</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0b0f17;color:#dfe6ee;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
-header{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid #1c2533;flex-wrap:wrap;gap:4px}
-header b{font-size:16px}#st{font-size:12px;color:#8b98a9}
-.card{padding:6px 8px 4px;border-bottom:1px solid #1c2533}
+*{box-sizing:border-box}body{margin:0;background:#e3f3fa;background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:#0b2545;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid rgba(14,116,144,.18);flex-wrap:wrap;gap:4px}
+header b{font-size:16px}#st{font-size:12px;color:#3e627c}
+.card{padding:6px 8px 4px;border-bottom:1px solid rgba(14,116,144,.18);background:rgba(255,255,255,.55)}
 .hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
-.nm{font-size:16px;font-weight:700}.px{font-size:22px;font-weight:700}.up{color:#26a69a}.dn{color:#ef5350}
-.sub{font-size:12px;color:#8b98a9}.ex{font-size:12px;color:#c9a227}
+.nm{font-size:16px;font-weight:700}.px{font-size:22px;font-weight:700}.up{color:#0f766e}.dn{color:#dc2626}
+.sub{font-size:12px;color:#3e627c}.ex{font-size:12px;color:#b45309}
 .ch{width:100%;height:34vh;min-height:220px}.rsi{width:100%;height:88px}
-.lg{font-size:11px;color:#8b98a9;margin-top:2px}.lg i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:3px}
-footer{font-size:11px;color:#6b7686;padding:8px 10px 40px;line-height:1.6}
-a{color:#9cf}
+.lg{font-size:11px;color:#3e627c;margin-top:2px}.lg i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:3px}
+footer{font-size:11px;color:#4a6b82;padding:8px 10px 40px;line-height:1.6}
+a{color:#0369a1}
 </style></head><body>
 <header><b>QQQ / SPX 15分钟K线</b><span id="st">加载中…</span></header>
 <div class="card">
@@ -36,17 +36,17 @@ const fmtBJ=t=>{const d=new Date((t+OFF)*1000);const p=n=>String(n).padStart(2,'
 const etDate=t=>new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'numeric',day:'numeric'}).format(new Date(t*1000));
 const common={
   autoSize:true,
-  layout:{background:{color:'#0b0f17'},textColor:'#aab4c0',fontSize:11},
-  grid:{vertLines:{color:'#141b26'},horzLines:{color:'#141b26'}},
-  rightPriceScale:{borderColor:'#1c2533'},
-  timeScale:{borderColor:'#1c2533',timeVisible:true,secondsVisible:false,rightOffset:3},
+  layout:{background:{color:'#f8fdff'},textColor:'#3e627c',fontSize:11},
+  grid:{vertLines:{color:'#dceef6'},horzLines:{color:'#dceef6'}},
+  rightPriceScale:{borderColor:'#bae0ee'},
+  timeScale:{borderColor:'#bae0ee',timeVisible:true,secondsVisible:false,rightOffset:3},
   crosshair:{mode:0},
   localization:{locale:'zh-CN',timeFormatter:t=>fmtBJ(t-OFF)},
   handleScale:{axisPressedMouseMove:true},
   handleScroll:{vertTouchDrag:false}
 };
 function mkPrice(el,vol){
-  const ch=LightweightCharts.createChart(el,{...common,rightPriceScale:{borderColor:'#1c2533',scaleMargins:{top:0.06,bottom:vol?0.22:0.06}}});
+  const ch=LightweightCharts.createChart(el,{...common,rightPriceScale:{borderColor:'#bae0ee',scaleMargins:{top:0.06,bottom:vol?0.22:0.06}}});
   const bg=ch.addHistogramSeries({priceScaleId:'bg',priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'volume'}});
   ch.priceScale('bg').applyOptions({scaleMargins:{top:0,bottom:0},visible:false});
   const up=ch.addLineSeries({color:'rgba(91,156,255,0.8)',lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
@@ -58,11 +58,11 @@ function mkPrice(el,vol){
   return {ch,bg,up,mid,lo,cs,v,vw,fit:true};
 }
 function mkRsi(el){
-  const ch=LightweightCharts.createChart(el,{...common,layout:{background:{color:'#0b0f17'},textColor:'#aab4c0',fontSize:10},
+  const ch=LightweightCharts.createChart(el,{...common,layout:{background:{color:'#f8fdff'},textColor:'#3e627c',fontSize:10},
     timeScale:{visible:false,borderVisible:false,rightOffset:3},
-    rightPriceScale:{borderColor:'#1c2533',scaleMargins:{top:0.08,bottom:0.08}},
-    grid:{vertLines:{color:'#141b26'},horzLines:{color:'#1a2230'}}});
-  const rs=ch.addLineSeries({color:'#c8a2ff',lineWidth:1,priceLineVisible:false,lastValueVisible:true,
+    rightPriceScale:{borderColor:'#bae0ee',scaleMargins:{top:0.08,bottom:0.08}},
+    grid:{vertLines:{color:'#dceef6'},horzLines:{color:'#dceef6'}}});
+  const rs=ch.addLineSeries({color:'#7c3aed',lineWidth:1,priceLineVisible:false,lastValueVisible:true,
     priceFormat:{type:'price',precision:1,minMove:0.1},
     autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})});
   rs.createPriceLine({price:70,color:'rgba(239,83,80,0.45)',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:''});
@@ -96,7 +96,7 @@ function draw(i,s){
   let cur=null,k=-1,pv=0,vv=0;const bg=[],cd=[],vo=[],vw=[],mks=[];
   for(const x of b){const d=etDate(x.t),T=x.t+OFF;
     if(d!==cur){cur=d;k++;pv=0;vv=0;mks.push({time:T,position:'aboveBar',color:'#6b7686',shape:'square',size:0,text:d});if(c.vw)vw.push([]);}
-    bg.push({time:T,value:1,color:k%2?'rgba(120,140,170,0.12)':'rgba(0,0,0,0)'});
+    bg.push({time:T,value:1,color:k%2?'rgba(14,116,144,0.08)':'rgba(0,0,0,0)'});
     cd.push({time:T,open:x.o,high:x.h,low:x.l,close:x.c});
     if(c.v)vo.push({time:T,value:x.v,color:x.c>=x.o?'rgba(38,166,154,0.45)':'rgba(239,83,80,0.45)'});
     if(c.vw&&x.v>0&&!x.ext){pv+=(x.h+x.l+x.c)/3*x.v;vv+=x.v;vw[vw.length-1].push({time:T,value:+(pv/vv).toFixed(3)});}

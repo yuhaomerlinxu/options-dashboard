@@ -7,47 +7,50 @@
 <title>QQQ 5分钟 · 价格行为</title>
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;background:#0b0f17;color:#dfe6ee;font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
-a{color:#9cf;text-decoration:none}
-header{padding:10px 12px 8px;border-bottom:1px solid #1c2533}
+html,body{margin:0;background:#e3f3fa;background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:#0b2545;font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+a{color:#0369a1;text-decoration:none}
+header{padding:10px 12px 8px;border-bottom:1px solid rgba(14,116,144,.18)}
 #title{font-size:17px;font-weight:700;margin:0 0 2px}
-#sub{font-size:13px;color:#c9d4e0;margin:0 0 8px;line-height:1.5}
+#sub{font-size:13px;color:#1e3a52;margin:0 0 8px;line-height:1.5}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.row input[type=date]{background:#151c27;color:#dfe6ee;border:1px solid #2a3648;border-radius:8px;padding:8px 10px;font-size:15px;min-height:44px;color-scheme:dark}
-.pills{display:flex;border:1px solid #2a3648;border-radius:8px;overflow:hidden}
-.pills button{background:#151c27;color:#9aa8b8;border:0;padding:0 14px;min-height:44px;min-width:52px;font-size:14px}
-.pills button.on{background:#1e3a5f;color:#fff;font-weight:700}
-#st{font-size:12px;color:#8b98a9;margin-left:auto}
-#note{font-size:12px;color:#b7c3d1;margin-top:6px}
-#chartwrap{position:relative;height:54vh;min-height:340px;max-height:720px;border-bottom:1px solid #1c2533}
+.row input[type=date]{background:#f8fdff;color:#0b2545;border:1px solid #bae0ee;border-radius:8px;padding:8px 10px;font-size:15px;min-height:44px;color-scheme:light}
+.pills{display:flex;border:1px solid #bae0ee;border-radius:8px;overflow:hidden}
+.pills button{background:#f8fdff;color:#3e627c;border:0;padding:0 14px;min-height:44px;min-width:52px;font-size:14px}
+.pills button.on{background:#0284c7;color:#fff;font-weight:700}
+#st{font-size:12px;color:#3e627c;margin-left:auto}
+#note{font-size:12px;color:#1e3a52;margin-top:6px}
+#chartwrap{position:relative;height:54vh;min-height:340px;max-height:720px;border-bottom:1px solid rgba(14,116,144,.18);background:#f8fdff}
 #ch{width:100%;height:100%}
 #ov{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;overflow:visible;z-index:5}
 #ov .box{position:absolute;background:rgba(140,110,200,0.16);border:1px solid rgba(170,140,230,0.45)}
-#ov .boxlab{position:absolute;font-size:11px;color:#d4c4ff;background:rgba(11,15,23,0.72);padding:1px 6px;border-radius:4px;white-space:nowrap}
-#ov .pclab{position:absolute;font-size:11px;color:#8b98a9;background:rgba(11,15,23,0.72);padding:1px 6px;border-radius:4px;white-space:nowrap;transform:translateY(-50%)}
+#ov .boxlab{position:absolute;font-size:11px;color:#6d28d9;background:rgba(255,255,255,0.85);padding:1px 6px;border-radius:4px;white-space:nowrap}
+#ov .pclab{position:absolute;font-size:11px;color:#3e627c;background:rgba(255,255,255,0.85);padding:1px 6px;border-radius:4px;white-space:nowrap;transform:translateY(-50%)}
 #ov .mark{position:absolute;width:22px;height:22px;margin-left:-11px;border-radius:50%;text-align:center;line-height:22px;font-size:12px;font-weight:700;color:#0b0f17;pointer-events:auto;cursor:pointer}
 #ov .mark.held{opacity:0.45;filter:grayscale(.3)}
 #ov .alert{position:absolute;background:#f5e7a3;color:#1a1400;font-size:11px;line-height:1.35;padding:5px 8px;border-radius:4px;box-shadow:0 2px 8px #0007;white-space:nowrap;pointer-events:none}
-.legend{font-size:11px;color:#8b98a9;padding:6px 12px 0}
+.legend{font-size:11px;color:#3e627c;padding:6px 12px 0}
 .legend i{display:inline-block;width:12px;height:2px;vertical-align:middle;margin:0 4px 0 10px}
 #cards{padding:8px 12px 8px;display:flex;flex-direction:column;gap:8px}
-.card{display:flex;gap:10px;align-items:flex-start;background:#121826;border:1px solid #1c2533;border-radius:10px;padding:10px 12px;min-height:64px}
-.card.on{border-color:#5b9cff}
+.card{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.88);border:1px solid rgba(14,116,144,.18);box-shadow:0 4px 16px rgba(14,116,144,.10);border-radius:10px;padding:10px 12px;min-height:64px}
+.card.on{border-color:#0284c7}
 .card.held{opacity:0.72}
-.num{flex:0 0 28px;width:28px;height:28px;border-radius:50%;text-align:center;line-height:28px;font-weight:700;color:#0b0f17;margin-top:2px}
+.num{flex:0 0 28px;width:28px;height:28px;border-radius:50%;text-align:center;line-height:28px;font-weight:700;color:#fff;margin-top:2px}
 .card .body{flex:1;min-width:0}
 .card .hd{font-weight:700;margin:0 0 2px}
-.card .meta{font-size:12px;color:#8b98a9;margin:0 0 4px}
-.card p{margin:0;font-size:13px;color:#c9d4e0}
+.card .meta{font-size:12px;color:#3e627c;margin:0 0 4px}
+.card p{margin:0;font-size:13px;color:#1e3a52}
 .rbox{flex:0 0 auto;text-align:right;font-variant-numeric:tabular-nums}
 .rbox .r{font-size:18px;font-weight:700}
-.rbox .subr{font-size:11px;color:#8b98a9}
-.up{color:#26a69a}.dn{color:#ef5350}.neu{color:#c9a227}
-footer{font-size:11px;color:#6b7686;padding:10px 12px 80px;line-height:1.65}
+.rbox .subr{font-size:11px;color:#3e627c}
+.up{color:#0f766e}.dn{color:#dc2626}.neu{color:#b45309}
+footer{font-size:11px;color:#4a6b82;padding:10px 12px 80px;line-height:1.65}
 nav.bot{position:fixed;bottom:0;left:0;right:0;z-index:99;font-size:12px;background:#0b0f17ee;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #1c2533;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
 nav.bot a{color:#9cf;margin-right:12px}
 nav.bot a.here{color:#fff;font-weight:700}
-.empty{padding:24px 12px;color:#8b98a9;text-align:center}
+nav.bot{background:rgba(255,255,255,.94)!important;border-top:1px solid rgba(14,116,144,.18)!important;box-shadow:0 -2px 10px rgba(14,116,144,.10)}
+nav.bot a{color:#0369a1!important}
+nav.bot a.here{color:#0b2545!important;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.empty{padding:24px 12px;color:#3e627c;text-align:center}
 @media (min-width:900px){ #chartwrap{height:62vh} }
 </style>
 </head>
@@ -71,9 +74,9 @@ nav.bot a.here{color:#fff;font-weight:700}
 </header>
 <div id="chartwrap"><div id="ch"></div><div id="ov"></div></div>
 <div class="legend">
-  <i style="background:#e6c35c"></i>EMA20
-  <i style="background:#8b98a9;border-top:2px dashed #8b98a9;height:0;width:16px"></i>EMA120（高周期）
-  <i style="background:#8b98a9;border-top:2px dashed #8b98a9;height:0;width:16px"></i>昨收
+  <i style="background:#b45309"></i>EMA20
+  <i style="background:#64748b;border-top:2px dashed #64748b;height:0;width:16px"></i>EMA120（高周期）
+  <i style="background:#64748b;border-top:2px dashed #64748b;height:0;width:16px"></i>昨收
   <span id="lgextra"></span>
 </div>
 <div id="cards"></div>
@@ -93,24 +96,24 @@ nav.bot a.here{color:#fff;font-weight:700}
 </nav>
 <script src="/qqq/static/lwc.js"></script>
 <script>
-const PAL=['#5b9cff','#26a69a','#e6c35c','#ef9a76','#c8a2ff','#ef5350','#7dd3c0'];
+const PAL=['#2563eb','#0f766e','#b45309','#c2410c','#7c3aed','#dc2626','#0d9488'];
 let SYM='QQQ', DAY='', MODE='rev', DATA=null, SEL=null, timer=null, fitOnce=true;
 const chEl=document.getElementById('ch');
 const ov=document.getElementById('ov');
 const chart=LightweightCharts.createChart(chEl,{
   autoSize:true,
-  layout:{background:{color:'#0b0f17'},textColor:'#aab4c0',fontSize:11},
-  grid:{vertLines:{color:'#141b26'},horzLines:{color:'#141b26'}},
-  rightPriceScale:{borderColor:'#1c2533',scaleMargins:{top:0.10,bottom:0.14}},
-  timeScale:{borderColor:'#1c2533',timeVisible:true,secondsVisible:false,rightOffset:4,tickMarkFormatter:t=>fmtAxis(t)},
+  layout:{background:{color:'#f8fdff'},textColor:'#3e627c',fontSize:11},
+  grid:{vertLines:{color:'#dceef6'},horzLines:{color:'#dceef6'}},
+  rightPriceScale:{borderColor:'#bae0ee',scaleMargins:{top:0.10,bottom:0.14}},
+  timeScale:{borderColor:'#bae0ee',timeVisible:true,secondsVisible:false,rightOffset:4,tickMarkFormatter:t=>fmtAxis(t)},
   crosshair:{mode:0},
   localization:{locale:'zh-CN',timeFormatter:t=>fmtAxis(t)},
   handleScale:{axisPressedMouseMove:true},
   handleScroll:{vertTouchDrag:false}
 });
 const cs=chart.addCandlestickSeries({upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
-const e20=chart.addLineSeries({color:'#e6c35c',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
-const e120=chart.addLineSeries({color:'#8b98a9',lineWidth:1,lineStyle:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+const e20=chart.addLineSeries({color:'#b45309',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+const e120=chart.addLineSeries({color:'#64748b',lineWidth:1,lineStyle:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
 const rLines=[]; // reused line series for entry/stop/1R/2R
 function mkLine(color, dashed){
   return chart.addLineSeries({color,lineWidth:dashed?1:2,lineStyle:dashed?2:0,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
@@ -237,7 +240,7 @@ function drawRLines(){
     const highlight=SEL==null||SEL===s.n;
     const a=highlight?1:0.35;
     const pts=t=>{return [{time:t0,value:t},{time:lastT,value:t}];};
-    nextLine(highlight?'#f5e7a3':`rgba(245,231,163,${a})`, false).setData(pts(s.entry));
+    nextLine(highlight?'#a16207':`rgba(245,231,163,${a})`, false).setData(pts(s.entry));
     nextLine(highlight?'#ef5350':`rgba(239,83,80,${a})`, false).setData(pts(s.stop));
     nextLine(highlight?'#26a69a':`rgba(38,166,154,${a})`, true).setData(pts(s.r1));
     nextLine(highlight?'#26a69a':`rgba(38,166,154,${a})`, true).setData(pts(s.r2));
@@ -246,7 +249,7 @@ function drawRLines(){
 function setPC(price){
   if(pcLine){ try{cs.removePriceLine(pcLine);}catch(e){} pcLine=null; }
   if(price==null) return;
-  pcLine=cs.createPriceLine({price,color:'#8b98a9',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'昨收'});
+  pcLine=cs.createPriceLine({price,color:'#64748b',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'昨收'});
 }
 function renderCards(){
   const el=document.getElementById('cards');
