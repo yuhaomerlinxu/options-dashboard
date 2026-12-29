@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPX趋势 · 量化图与养老金再平衡估算</title>
+<style>
+:root{--bg:#e6f5fb;--card:#fff;--alt:#f4fafd;--line:#c5e4f0;--soft:#dceef6;--ink:#0f2438;--ink2:#27445d;--muted:#456984;--dim:#6b8aa0;--accent:#0284c7;--asoft:#e0f2fe;--green:#15803d;--red:#dc2626;--amber:#b45309;--navy:#0f2942;--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:var(--ink);font-family:var(--sans);font-size:13px;max-width:100%;overflow-x:hidden}
+a{color:var(--accent)}
+.topbar{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:6px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:14px;color:var(--navy);text-decoration:none}
+.nav-a{font-size:11.5px;color:var(--muted);text-decoration:none;padding:3px 7px;border-radius:6px;border:1px solid transparent}
+.nav-a:hover,.nav-a.on{background:var(--asoft);color:var(--navy);border-color:var(--line)}
+.meta{margin-left:auto;font-size:11px;color:var(--muted)}
+main{padding:10px 12px 30px;display:flex;flex-direction:column;gap:12px;max-width:1500px;margin:0 auto}
+h2{font-size:16px;color:var(--navy)}
+h3{font-size:13.5px;color:var(--navy);margin-bottom:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.sec-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sub{font-size:11.5px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.kpi{background:var(--alt);border:1px solid var(--soft);border-radius:8px;padding:7px 9px;min-width:0}
+.kpi .l{font-size:11px;color:var(--muted)}
+.kpi .v{font-family:var(--mono);font-size:18px;font-weight:700;margin-top:2px;overflow-wrap:anywhere}
+.kpi .d{font-size:10.5px;color:var(--dim);margin-top:2px;line-height:1.35}
+.up{color:var(--green)}.dn{color:var(--red)}
+.frame-wrap{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+iframe{display:block;width:100%;height:1200px;border:0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:4px 6px;border-bottom:1px solid var(--soft);text-align:right;font-family:var(--mono);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-family:var(--sans);background:var(--alt)}
+td:first-child,th:first-child{text-align:left}
+.tbl{overflow-x:auto;max-width:100%}
+.note{font-size:11.5px;color:var(--muted);line-height:1.55}
+.tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:5px;border:1px solid var(--line);background:var(--alt);color:var(--muted)}
+.tag.warn{border-color:#fcd34d;background:#fef3c7;color:var(--amber)}
+.hist{border-style:dashed;background:#fbfdff}
+.big{font-family:var(--mono);font-size:26px;font-weight:800}
+input[type=number]{width:70px;padding:3px 5px;border:1px solid var(--line);border-radius:6px;font-family:var(--mono)}
+label{font-size:12px;color:var(--ink2)}
+.defs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}
+svg{max-width:100%;height:auto;display:block}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){.sens-dir{display:none} #sens th,#sens td{padding:4px 3px;font-size:11px}.grid2,.grid3,.defs{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.meta{margin-left:0;width:100%} iframe{height:1500px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/trend">SPX趋势</a>
+  <nav>
+    <a class="nav-a on" href="/trend">SPX趋势</a>
+    <a class="nav-a" href="/quant?symbol=SPX&amp;tf=5m">量化看板</a>
+    <a class="nav-a" href="/strategy">策略雷达</a>
+    <a class="nav-a" href="/funds">基金</a>
+    <a class="nav-a" href="/qqq">QQQ实时</a>
+  </nav>
+  <span class="meta" id="meta">加载中…</span>
+</header>
+<main>
+  <section class="card">
+    <div class="sec-h"><h2>SPX 趋势读数</h2><span class="sub" id="trendSrc"></span></div>
+    <div class="kpis" id="kpis" style="margin-top:8px"></div>
+    <div class="defs note" id="trendDefs" style="margin-top:8px"></div>
+  </section>
+
+  <section>
+    <div class="sec-h" style="margin:0 2px 6px"><h2>SPX 量化图（5分钟）</h2><span class="sub">与 <a href="/quant?symbol=SPX&amp;tf=5m" target="_blank">/quant?symbol=SPX</a> 同一页面、同一数据：5分钟K线、GEX圆点、分执行价GEX柱与0DTE列、CW/PW/ZG线、下方估算面板。下方 Net Drift / Net Flow 为看板估算，不是 Quant Data 的数据。</span></div>
+    <div class="frame-wrap"><iframe id="qf" src="/quant?symbol=SPX&amp;tf=5m" title="SPX 量化图" loading="eager"></iframe></div>
+  </section>
+
+  <section class="card">
+    <div class="sec-h"><h2>养老金再平衡估算（示意组合）</h2><span class="tag warn">示意假设，不是真实养老金资产，也不是高盛的估算</span></div>
+    <div class="note" id="penIntro" style="margin:6px 0 8px"></div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+      <label>组合规模（万亿美元） <input type="number" id="pool" min="0.1" max="50" step="0.1" value="2"></label>
+      <label>股票目标比例（%） <input type="number" id="tgt" min="5" max="95" step="1" value="60"></label>
+      <span class="note">默认 $2万亿、60/40，取自图片算例的假设。</span>
+    </div>
+    <div class="grid3" id="inputs"></div>
+    <div class="grid2" id="pens" style="margin-top:10px"></div>
+    <div class="note" id="penDefs" style="margin-top:8px"></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card"><h3>价格敏感度：SPX 从当前价变动时的再平衡金额</h3><div class="tbl"><table id="sens"></table></div><div class="note" style="margin-top:6px">假设债券价格不变，只改变 SPX。正数 = 养老金再平衡需买入股票；负数 = 需卖出股票。</div></div>
+    <div class="card"><h3>本季度每日路径（按每日收盘价）</h3><svg id="pathSvg" viewBox="0 0 640 300"></svg><div class="note" id="pathNote"></div></div>
+  </section>
+
+  <section class="card"><h3>距月末 / 季末 / 年末的交易日</h3><div class="kpis" id="cd"></div><div class="note" id="cdNote" style="margin-top:6px"></div></section>
+
+  <section class="card hist">
+    <div class="sec-h"><h3>历史参考：高盛美国养老金再平衡估算（外部资料，与上方本页计算分开）</h3></div>
+    <div class="note" style="margin-bottom:6px">来源为 @OPTIONSMIR 图片（自称引自 Goldman Sachs US Equity Pension Estimate 2000–2026），并与公开报道核对。未能核对的数字标「引自 @OPTIONSMIR 图片，未核实」。</div>
+    <div class="tbl"><table id="hist"></table></div>
+  </section>
+
+  <section class="card"><h3>与图片数字的对照</h3><div class="note" id="cmp"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v, n=2, suf='') => (v===null||v===undefined||Number.isNaN(v)) ? '—' : (v>0&&suf==='%'?'+':'') + Number(v).toFixed(n) + suf;
+const cls = v => v===null||v===undefined ? '' : (v>0?'up':(v<0?'dn':''));
+const esc = s => String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D = null;
+
+function pension(re, rb, pool, w){
+  const e1 = pool*w*(1+re), b1 = pool*(1-w)*(1+rb), tot = e1+b1;
+  const flow = (w*tot - e1)*1000;
+  return {e1,b1,tot,wt:e1/tot,flow,dir: flow>1e-9?'需买入股票':(flow<-1e-9?'需卖出股票':'无需调整')};
+}
+function zeroRet(rb, w){ return (w/(1-w))*((1-w)*(1+rb))/w - 1; }
+
+function renderTrend(){
+  const s = D.spx, it = D.intraday||{};
+  const px = D.in_rth && s.live ? s.live : s.last_close;
+  const k = [];
+  k.push(['SPX ' + (D.in_rth?'实时':'最近收盘'), fmt(px), (D.in_rth?'盘中':'收盘日 ' + (s.last_date||'—')) + ' · ' + esc(s.source)]);
+  k.push(['当日涨跌', fmt(s.today_chg,2,'%'), esc(s.today_basis), s.today_chg]);
+  k.push(['月初至今', fmt(s.mtd_live,2,'%'), '基准 ' + D.bases.month_base + ' 收盘 ' + fmt(s.base_m_close), s.mtd_live]);
+  k.push(['季度至今', fmt(s.qtd_live,2,'%'), '基准 ' + D.bases.quarter_base + ' 收盘 ' + fmt(s.base_q_close), s.qtd_live]);
+  const lc = it.ok ? it.last_close : null;
+  k.push(['相对 VWAP', it.ok && it.vwap ? fmt((lc/it.vwap-1)*100,2,'%') : '—', it.ok ? ('VWAP ' + fmt(it.vwap) + ' · ' + it.session + ' 截至 ' + it.last_bar_et + ' ET') : '无5分钟数据', it.ok&&it.vwap?(lc/it.vwap-1):null]);
+  k.push(['相对 MA20（5分钟）', it.ok && it.ma20 ? fmt((lc/it.ma20-1)*100,2,'%') : '—', it.ok ? ('MA5 ' + fmt(it.ma5) + ' · MA10 ' + fmt(it.ma10) + ' · MA20 ' + fmt(it.ma20)) : '—', it.ok&&it.ma20?(lc/it.ma20-1):null]);
+  $('kpis').innerHTML = k.map(x => '<div class="kpi"><div class="l">'+x[0]+'</div><div class="v '+cls(x[3])+'">'+x[1]+'</div><div class="d">'+x[2]+'</div></div>').join('');
+  const pre = D.premarket_ref;
+  $('trendSrc').innerHTML = (D.stale?'<span class="tag warn">过期：日线未到最近交易日</span> ':'') + '数据时间 ' + esc(D.updated_bj) + ' 北京' + (pre ? ' · 盘前参考：SPX 约 ' + fmt(pre.spx_implied) + '（' + esc(pre.note) + '）' : '');
+  const dd = D.definitions;
+  $('trendDefs').innerHTML = [dd.qtd, dd.mtd, '当日涨跌：' + (s.today_basis||'—'), it.vwap_note||'', it.ma_note||'', '「相对」= 该日常规时段最后一根5分钟收盘 / 指标 − 1'].filter(Boolean).map(x=>'<div>· '+esc(x)+'</div>').join('');
+}
+
+function renderPension(){
+  const pool = Math.max(0.1, parseFloat($('pool').value)||2), w = Math.min(0.95, Math.max(0.05, (parseFloat($('tgt').value)||60)/100));
+  const s = D.spx, a = D.agg;
+  $('penIntro').textContent = '价格口径：' + D.price_basis + '。SPX ' + fmt(D.prices_used.spx) + '，AGG ' + fmt(D.prices_used.agg) + '。股票代理：' + D.definitions.spx + '；债券代理：' + D.definitions.agg + '。';
+  const sp = D.spy;
+  $('inputs').innerHTML = [
+    ['SPX（股票代理）', [['季度至今', s.qtd_live], ['月初至今', s.mtd_live]], '基准收盘 ' + D.bases.quarter_base + '：' + fmt(s.base_q_close) + '；' + D.bases.month_base + '：' + fmt(s.base_m_close) + '。' + esc(s.source) + (s.stale?' · 过期':'')],
+    ['AGG（债券代理，含分红）', [['季度至今', a.qtd_used], ['月初至今', a.mtd_used]], '仅价格：季度 ' + fmt(a.price_qtd,2,'%') + '，月初 ' + fmt(a.price_mtd,2,'%') + '；分红 季度 ' + fmt(a.div_qtd,3) + '，月初 ' + fmt(a.div_mtd,3) + '。' + esc(a.source) + (a.stale?' · 过期':'')],
+    ['SPY 对照', [['季度至今（含分红）', sp.tr_qtd], ['月初至今（含分红）', sp.tr_mtd]], '仅价格：季度 ' + fmt(sp.price_qtd,2,'%') + '，月初 ' + fmt(sp.price_mtd,2,'%') + '。不用于再平衡计算。'],
+  ].map(b => '<div class="kpi"><div class="l">'+b[0]+'</div>' + b[1].map(r => '<div style="display:flex;justify-content:space-between"><span class="d">'+r[0]+'</span><span class="v '+cls(r[1])+'" style="font-size:16px">'+fmt(r[1],2,'%')+'</span></div>').join('') + '<div class="d">'+b[2]+'</div></div>').join('');
+
+  const blocks = [['quarter','季度口径','自 ' + D.bases.quarter_base + ' 收盘（假设当时在目标比例）', s.qtd_live/100, a.qtd_used/100, s.base_q_close],
+                  ['month','月度口径','自 ' + D.bases.month_base + ' 收盘（假设当时在目标比例）', s.mtd_live/100, a.mtd_used/100, s.base_m_close]];
+  $('pens').innerHTML = blocks.map(b => {
+    if (b[3]===null||b[4]===null||Number.isNaN(b[3])||Number.isNaN(b[4]) || s.qtd_live===null || a.qtd_used===null) return '<div class="card"><h3>'+b[1]+'</h3>—</div>';
+    const p = pension(b[3], b[4], pool, w);
+    const zr = zeroRet(b[4], w);
+    const zspx = b[5] ? b[5]*(1+zr) : null;
+    const px = D.prices_used.spx;
+    return '<div class="card" style="background:var(--alt)"><h3>'+b[1]+' <span class="sub">'+b[2]+'</span></h3>'
+      + '<div class="note">股票 $' + p.e1.toFixed(3) + '万亿 · 债券 $' + p.b1.toFixed(3) + '万亿 · 合计 $' + p.tot.toFixed(3) + '万亿</div>'
+      + '<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin-top:4px"><div><div class="d note">漂移后股票比例</div><div class="big">' + (p.wt*100).toFixed(2) + '%</div></div>'
+      + '<div><div class="d note">养老金再平衡方向</div><div class="big" style="font-size:20px">' + p.dir + '</div></div>'
+      + '<div><div class="d note">估算金额</div><div class="big">$' + Math.abs(p.flow).toFixed(1) + 'B</div></div></div>'
+      + '<div class="note" style="margin-top:4px">零流动 SPX 点位：' + fmt(zspx) + (zspx&&px ? '（距当前 ' + fmt((zspx/px-1)*100,2,'%') + '）' : '') + '。' + (b[0]==='month'?'月度口径只反映 11 月以来的漂移。':'') + '</div></div>';
+  }).join('');
+
+  // sensitivity
+  const moves = [-5,-3,-2,-1,-0.5,0,0.5,1,2,3,5];
+  const px = D.prices_used.spx;
+  let h = '<tr><th>SPX 变动</th><th>SPX 点位</th><th>季度口径</th><th class="sens-dir">方向</th><th>月度口径</th><th class="sens-dir">方向</th></tr>';
+  if (px && s.qtd_live!==null && a.qtd_used!==null){
+    for (const m of moves){
+      const q = pension((1+s.qtd_live/100)*(1+m/100)-1, a.qtd_used/100, pool, w);
+      const mo = pension((1+s.mtd_live/100)*(1+m/100)-1, a.mtd_used/100, pool, w);
+      h += '<tr'+(m===0?' style="font-weight:700;background:var(--asoft)"':'')+'><td>'+(m>0?'+':'')+m+'%</td><td>'+fmt(px*(1+m/100))+'</td><td>'+(q.flow>0?'+':'')+q.flow.toFixed(1)+'B</td><td class="sens-dir">'+q.dir+'</td><td>'+(mo.flow>0?'+':'')+mo.flow.toFixed(1)+'B</td><td class="sens-dir">'+mo.dir+'</td></tr>';
+    }
+    for (const b of blocks){
+      const zr = zeroRet(b[4], w); const z = b[5]*(1+zr);
+      h += '<tr><td>'+b[1]+'零点</td><td>'+fmt(z)+'</td><td colspan="4" class="sens-zero" style="text-align:left">距当前 ' + fmt((z/px-1)*100,2,'%') + '</td></tr>';
+    }
+  }
+  $('sens').innerHTML = h;
+  drawPath(pool, w);
+  const dd = D.definitions;
+  $('penDefs').innerHTML = '<div>· ' + esc(dd.flow) + '</div><div>· ' + esc(dd.zero) + '</div><div>· 季度口径与月度口径分别假设在各自基准日处于目标比例，两者不相加。实际养老金的目标比例、资产规模和再平衡频率各不相同。</div><div>· 公式核对（图片算例：股票 −7%、债券 +3%、$2万亿、60/40）：股票 $' + D.formula_check.equity_after_t + '万亿，债券 $' + D.formula_check.bond_after_t + '万亿，合计 $' + D.formula_check.total_t + '万亿，比例 ' + D.formula_check.equity_weight + '%，买入约 $' + D.formula_check.flow_b + 'B — ' + (D.formula_check.pass?'与图片一致':'与图片不一致') + '</div>';
+}
+
+function drawPath(pool, w){
+  const P = D.path || [];
+  const svg = $('pathSvg');
+  if (!P.length){ svg.innerHTML = '<text x="20" y="30">—</text>'; return; }
+  const W=640,H=300,L=52,R=52,T=16,B=40;
+  const q = P.map(x => { const p = pension(x.eq_qtd/100, x.bd_qtd/100, pool, w); return p.flow; });
+  const m = P.map(x => (x.eq_mtd===null||x.eq_mtd===undefined||x.bd_mtd===null||x.bd_mtd===undefined) ? null : pension(x.eq_mtd/100, x.bd_mtd/100, pool, w).flow);
+  const all = q.concat(m.filter(v=>v!==null)).concat([0]);
+  let lo = Math.min(...all), hi = Math.max(...all); const pad = Math.max(2,(hi-lo)*0.1); lo-=pad; hi+=pad;
+  const X = i => L + (W-L-R) * (P.length===1?0.5:i/(P.length-1));
+  const Y = v => T + (H-T-B) * (1 - (v-lo)/(hi-lo));
+  let g = '';
+  for (let t=0;t<=4;t++){ const v = lo + (hi-lo)*t/4; g += '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#dceef6"/><text x="'+(L-4)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="10" fill="#456984">'+v.toFixed(0)+'B</text>'; }
+  g += '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="#6b8aa0" stroke-dasharray="3 3"/>';
+  const line = arr => arr.map((v,i)=> v===null?null:[X(i),Y(v)]).filter(Boolean).map((p,j)=>(j?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  // month line: break before month start
+  let mpath = '', started = false;
+  m.forEach((v,i)=>{ if (v===null) return; mpath += (started?'L':'M') + X(i).toFixed(1)+' '+Y(v).toFixed(1)+' '; started = true; });
+  g += '<path d="'+line(q)+'" fill="none" stroke="#0284c7" stroke-width="2"/>';
+  g += '<path d="'+mpath+'" fill="none" stroke="#b45309" stroke-width="1.6"/>';
+  const sp = P.map(x=>x.spx); const slo=Math.min(...sp), shi=Math.max(...sp);
+  const YS = v => T + (H-T-B)*(1-(v-slo)/((shi-slo)||1));
+  g += '<path d="'+sp.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+YS(v).toFixed(1)).join(' ')+'" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2 2"/>';
+  g += '<text x="'+(W-R+4)+'" y="'+(YS(shi)+4)+'" font-size="10" fill="#6b8aa0">'+shi.toFixed(0)+'</text><text x="'+(W-R+4)+'" y="'+(YS(slo)+4)+'" font-size="10" fill="#6b8aa0">'+slo.toFixed(0)+'</text>';
+  const step = Math.ceil(P.length/6);
+  P.forEach((x,i)=>{ if (i%step===0 || i===P.length-1) g += '<text x="'+X(i)+'" y="'+(H-B+16)+'" text-anchor="middle" font-size="10" fill="#456984">'+x.d.slice(5)+'</text>'; });
+  g += '<text x="'+L+'" y="'+(H-6)+'" font-size="10.5" fill="#0284c7">— 季度口径</text><text x="'+(L+80)+'" y="'+(H-6)+'" font-size="10.5" fill="#b45309">— 月度口径</text><text x="'+(L+160)+'" y="'+(H-6)+'" font-size="10.5" fill="#6b8aa0">-- SPX 收盘（右轴）</text>';
+  svg.innerHTML = g;
+  const last = P[P.length-1];
+  $('pathNote').textContent = '每个点为当日收盘后的估算，' + P[0].d + ' 至 ' + last.d + '，共 ' + P.length + ' 个交易日。正数 = 养老金再平衡需买入股票。';
+}
+function recomputeMonth(x, pool, w){
+  // month return derived from stored month flow is assumption-dependent; recompute from closes is not sent, so scale stored default only when defaults unchanged
+  const dp = D.assumptions.pool_t, dw = D.assumptions.target;
+  return x.flow_m_b * (pool/dp) * monthScale(w, dw, x);
+}
+function monthScale(w, dw, x){
+  // flow is linear in pool but not in target; compute exactly from returns if available
+  return 1;
+}
+
+function renderCountdown(){
+  const c = D.countdown;
+  $('cd').innerHTML = [['距月末', c.month_left, c.month_end], ['距季末', c.quarter_left, c.quarter_end], ['距年末', c.year_left, c.year_end]].map(x => '<div class="kpi"><div class="l">'+x[0]+'（交易日）</div><div class="v">'+x[1]+'</div><div class="d">期末交易日 '+x[2]+'</div></div>').join('');
+  $('cdNote').textContent = c.note + '；起算日 ' + c.count_from + (c.includes_today?'（含今日）':'') + '。';
+}
+
+const HIST = [
+  ['Mar 2020 买入估算（历史最高）', '+$80.63B', '多家报道称 March 2020 约 +$81B（二手转述高盛）；+$80.63B 的精确值未核实'],
+  ['Dec 2026 初始峰值', '+$63B', '已核对：多家报道（TokenPost 2026-12-18 等）引述高盛估计约 $63B，为 2000 年以来第二大'],
+  ['2000–2026 月度平均', '−$1.88B', '引自 @OPTIONSMIR 图片，未核实（一则 X 转述为 −$1.85B）'],
+  ['上一季末', '−$30B', '引自 @OPTIONSMIR 图片，未核实'],
+  ['历史最低（卖出）', '−$38.62B', '引自 @OPTIONSMIR 图片，未核实'],
+  ['标准差', '$13.94B', '引自 @OPTIONSMIR 图片，未核实（一则 X 转述为约 $14B）'],
+  ['Dec 2026 后续更新（媒体快照）', '+$54.25B', '方向与量级可对照：Daily Chartbook 12-18 转述高盛 $54bn；+$54.25B 精确值未核实'],
+  ['Dec 2026 后续更新（涨势之后）', '+$32B', '已核对：彭博报道（The Star 2026-12-24）引述高盛交易部门上周五笔记，养老金月末前可能买入约 $32B'],
+  ['模型预测买入 $20B+ 时，月末前最后五个交易日标普平均涨幅', '+0.46%', '仅见于 X 转述（样本 310 个月末，2000–2026年11月），非高盛原文，未核实'],
+  ['买入金额最大的那一天', 'Flat（约 0）', '仅见于 X 转述（月末当天 0.00%），非高盛原文，未核实'],
+];
+function renderHist(){
+  $('hist').innerHTML = '<tr><th>项目</th><th>图片数值</th><th style="text-align:left">核对情况</th></tr>' + HIST.map(r => '<tr><td style="white-space:normal;font-family:var(--sans)">'+r[0]+'</td><td>'+r[1]+'</td><td style="text-align:left;white-space:normal;font-family:var(--sans)">'+r[2]+'</td></tr>').join('');
+}
+
+function renderCmp(){
+  const s = D.spx, a = D.agg;
+  $('cmp').innerHTML = '<div>· 图片算例假设股票 −7%、债券 +3%，得到约 $48B 买入；这是示例，不是当前市场数据。</div>'
+   + '<div>· 二手转述称，高盛 12 月早期估算（基于当时周二收盘价）时股票季度下跌 8.8%、12 月下跌 5.73%，固收季度上涨 2.93%。本页当前：SPX 季度至今 ' + fmt(s.qtd_live,2,'%') + '、月初至今 ' + fmt(s.mtd_live,2,'%') + '；AGG 季度至今（含分红）' + fmt(a.qtd_used,2,'%') + '。本页路径中 12-15 收盘 SPX 季度至今 −9.91%，12-16 为 −8.85%。</div>'
+   + '<div>· 本页金额来自示意的 $2万亿 60/40 组合和 SPX/AGG 代理，与高盛模型的资产范围、代理和再平衡规则不同，不能直接与高盛的 $63B / $32B 比较。</div>';
+}
+
+async function load(){
+  try{
+    const r = await fetch('/api/trend', {cache:'no-store'});
+    D = await r.json();
+    if (!D.ok) throw new Error(D.error||'error');
+    $('meta').textContent = '更新 ' + D.updated_bj + ' 北京 · 最近完成交易日 ' + D.last_completed_session;
+    renderTrend(); renderPension(); renderCountdown(); renderCmp();
+  }catch(e){ $('meta').textContent = '数据加载失败：' + e.message; }
+}
+$('pool').addEventListener('input', () => D && renderPension());
+$('tgt').addEventListener('input', () => D && renderPension());
+renderHist();
+load(); setInterval(load, 60000);
+
+// Fit embedded /quant page: hide its own top bar and size to content (same origin).
+const qf = $('qf');
+function fitFrame(){
+  try{
+    const doc = qf.contentDocument;
+    if (!doc || !doc.body) return;
+    const tb = doc.querySelector('.topbar'); if (tb && tb.style.display !== 'none') tb.style.display = 'none';
+    let bottom = 0;
+    for (const el of doc.body.children){ const r = el.getBoundingClientRect(); if (r.bottom > bottom) bottom = r.bottom; }
+    const h = Math.ceil(bottom + (doc.defaultView.scrollY || 0));
+    if (h > 300 && Math.abs((parseFloat(qf.style.height)||0) - h) > 4) qf.style.height = (h + 8) + 'px';
+  }catch(e){}
+}
+qf.addEventListener('load', fitFrame);
+setInterval(fitFrame, 2000);
+</script>
+</body>
+</html>

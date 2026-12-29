@@ -404,6 +404,14 @@ class Mixin:
             self.send(200,json.dumps(r,ensure_ascii=False).encode(),'application/json; charset=utf-8')
         elif p.startswith('/qqq'+'/radar'):radar.handle(self,p,'')
         elif p=='/qqq'+'/static/lwc.js':self.send(200,LWC,'application/javascript')
+        elif p in ('/trend','/qqq/trend'):self.send(200,open(os.path.join(D,'trend.html'),'rb').read(),'text/html; charset=utf-8')
+        elif p=='/api/trend':
+            try:
+                import trendapi
+                r=trendapi.payload()
+            except Exception as e:
+                r={'ok':False,'error':str(e)[:200]}
+            self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8')
         elif p in ('/quant','/qqq/quant'):self.send(200,open(os.path.join(D,'quant.html'),'rb').read(),'text/html; charset=utf-8')
         elif p=='/api/quant/history/status':
             qs=parse_qs(urlparse(self.path).query)
