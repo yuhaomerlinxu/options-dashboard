@@ -947,6 +947,167 @@ def _fetch_iv_radar(core_quotes: dict, active_sym: str, active_atm_iv: float | N
 
 # ── Main Payload ────────────────────────────────────────────────────────────
 
+
+def _build_quant_chart(sym: str, spot: float | None, opt_bundle: dict, levels: dict, gex_heatmap: dict) -> dict:
+    """Build the Quant Chart data block (GEX dots, multi-expiry & 0DTE strike bars, tags, honest flow estimates).
+
+    Prefers the box-recorded Futu OPRA history (quant_history) for SPX, QQQ, and SPY.
+    Never backfills or interpolates missing intraday intervals. Never uses SPY proxy for SPX.
+    """
+    import quant_history as QH
+
+    doc = QH.get_symbol(sym)
+    if doc:
+        fresh, stale_reason = QH.is_fresh(doc)
+        series = QH.build_chart_series(doc)
+        latest = doc.get("latest") or {}
+        l_lvls = latest.get("levels") or {}
+        raw_strikes = latest.get("strikes") or []
+        use_spot = float(spot) if spot else (float(latest.get("spot")) if latest.get("spot") else None)
+
+        # Center around spot (up to 44 strikes)
+        strikes = []
+        for r in raw_strikes:
+            try:
+                strikes.append({
+                    "k": round(float(r["k"]), 2),
+                    "gex_multi": round(float(r.get("gex_multi") or 0.0), 2),
+                    "gex_0dte": round(float(r.get("gex_0dte") or 0.0), 2),
+                    "oi_c": int(r.get("oi_c") or 0),
+                    "oi_p": int(r.get("oi_p") or 0),
+                    "vol_c": int(r.get("vol_c") or 0),
+                    "vol_p": int(r.get("vol_p") or 0),
+                })
+            except (TypeError, ValueError, KeyError):
+                continue
+        strikes.sort(key=lambda x: x["k"])
+        if len(strikes) > 44 and use_spot:
+            idx = min(range(len(strikes)), key=lambda i: abs(strikes[i]["k"] - use_spot))
+            lo = max(0, idx - 22)
+            hi = min(len(strikes), lo + 44)
+            lo = max(0, hi - 44)
+            strikes = strikes[lo:hi]
+
+        exps_used = list(doc.get("expiries_used") or latest.get("expiries_used") or [])
+        exp_0dte = doc.get("expiry_0dte") or latest.get("expiry_0dte")
+        rth_count = series["rth_count"]
+        started_bj = series["started_bj"]
+        if rth_count > 0:
+            note = f"盘中逐5分钟记录始于 {started_bj} 北京时间（已记录 {rth_count} 个时段" + (f"，缺失 {series['gaps_count']} 处已留空" if series["gaps_count"] else "") + "）"
+        else:
+            note = "盘中逐5分钟记录将于美股开盘 (22:30 北京时间 / 09:30 ET) 自动开始；未记录时段留空，不补造数据"
+
+        return {
+            "ok": True,
+            "symbol": sym,
+            "trading_day": doc.get("trading_day"),
+            "source": doc.get("source") or f"富途 OPRA 期权链 ({sym}) + 长桥现货",
+            "chain_source": "futu-history",
+            "expiries_used": exps_used,
+            "expiry_0dte": exp_0dte,
+            "pushed_bj": doc.get("pushed_bj"),
+            "asof_bj": latest.get("asof_bj") or doc.get("pushed_bj"),
+            "stale": not fresh,
+            "stale_reason": stale_reason,
+            "started_bj": started_bj,
+            "rth_count": rth_count,
+            "gaps_count": series["gaps_count"],
+            "recording_note": note,
+            "strikes": strikes,
+            "max_abs_multi": round(max((abs(s["gex_multi"]) for s in strikes), default=0.0), 2),
+            "max_abs_0dte": round(max((abs(s["gex_0dte"]) for s in strikes), default=0.0), 2),
+            "tags": {
+                "last": _f(use_spot, 2),
+                "cw": _f(l_lvls.get("call_wall"), 2),
+                "pw": _f(l_lvls.get("put_wall"), 2),
+                "zg": _f(l_lvls.get("zero_gamma"), 2),
+                "max_vol": _f(l_lvls.get("max_vol"), 2),
+                "max_vol_qty": l_lvls.get("max_vol_qty"),
+                "max_pain": _f(l_lvls.get("max_pain"), 2),
+            },
+            "dots": series["dots"],
+            "drift_est": series["drift_est"],
+            "flow_est": series["flow_est"],
+            "definitions": {
+                "cw": "Call Wall：现货上方 Call 未平仓量最大行权价",
+                "pw": "Put Wall：现货下方 Put 未平仓量最大行权价",
+                "zg": "Zero Gamma：累计净 GEX 过零插值价位",
+                "max_vol": "最大成交(MVC定义)：所含到期日内 Call+Put 成交量最大行权价",
+                "drift_est": "按5分钟快照累计成交权利金（Call/Put 成交额，无逐笔买卖方向，非机构净流）",
+                "flow_est": "按5分钟快照增量成交张数（Call vs Put，无逐笔方向）",
+            },
+        }
+
+    # Fallback when quant_history has not been pushed yet (never SPY proxy for SPX)
+    bars = (gex_heatmap or {}).get("bars") or []
+    exps_used = list(opt_bundle.get("expiries_used") or ([opt_bundle["expiry"]] if opt_bundle.get("expiry") else []))
+    exp_0dte = opt_bundle.get("expiry")
+    single_exp = len(exps_used) <= 1
+    strikes = []
+    max_vol_k = None
+    max_vol_q = 0
+    for b in bars:
+        try:
+            k = round(float(b["k"]), 2)
+            gm = round(float(b.get("gex_oi") or 0.0), 2)
+            vc = int(b.get("vol_c") or 0)
+            vp = int(b.get("vol_p") or 0)
+            if vc + vp > max_vol_q:
+                max_vol_q = vc + vp
+                max_vol_k = k
+            strikes.append({
+                "k": k,
+                "gex_multi": gm,
+                "gex_0dte": gm if single_exp else None,
+                "oi_c": b.get("oi_c"),
+                "oi_p": b.get("oi_p"),
+                "vol_c": b.get("vol_c"),
+                "vol_p": b.get("vol_p"),
+            })
+        except (TypeError, ValueError, KeyError):
+            continue
+    return {
+        "ok": bool(opt_bundle.get("ok") and strikes),
+        "symbol": sym,
+        "trading_day": QH.trading_day_et(),
+        "source": opt_bundle.get("source") or "暂不可用",
+        "chain_source": opt_bundle.get("chain_source") or "unavailable",
+        "expiries_used": exps_used,
+        "expiry_0dte": exp_0dte,
+        "pushed_bj": opt_bundle.get("futu_pushed_bj"),
+        "asof_bj": opt_bundle.get("futu_asof_bj") or opt_bundle.get("futu_pushed_bj"),
+        "stale": not bool(opt_bundle.get("ok")),
+        "stale_reason": opt_bundle.get("error") if not opt_bundle.get("ok") else None,
+        "started_bj": None,
+        "rth_count": 0,
+        "gaps_count": 0,
+        "recording_note": "盘中逐5分钟记录将于美股开盘 (22:30 北京时间 / 09:30 ET) 自动开始；未记录时段留空，不补造数据",
+        "strikes": strikes,
+        "max_abs_multi": round(max((abs(s["gex_multi"]) for s in strikes), default=0.0), 2),
+        "max_abs_0dte": round(max((abs(s["gex_0dte"]) for s in strikes if s["gex_0dte"] is not None), default=0.0), 2),
+        "tags": {
+            "last": _f(spot, 2),
+            "cw": _f((levels or {}).get("call_wall"), 2),
+            "pw": _f((levels or {}).get("put_wall"), 2),
+            "zg": _f((levels or {}).get("zero_gamma"), 2),
+            "max_vol": _f(max_vol_k, 2),
+            "max_vol_qty": max_vol_q if max_vol_q > 0 else None,
+            "max_pain": _f((levels or {}).get("max_pain"), 2),
+        },
+        "dots": [],
+        "drift_est": [],
+        "flow_est": [],
+        "definitions": {
+            "cw": "Call Wall：现货上方 Call 未平仓量最大行权价",
+            "pw": "Put Wall：现货下方 Put 未平仓量最大行权价",
+            "zg": "Zero Gamma：累计净 GEX 过零插值价位",
+            "max_vol": "最大成交(MVC定义)：所含到期日内 Call+Put 成交量最大行权价",
+            "drift_est": "按5分钟快照累计成交权利金（Call/Put 成交额，无逐笔买卖方向，非机构净流）",
+            "flow_est": "按5分钟快照增量成交张数（Call vs Put，无逐笔方向）",
+        },
+    }
+
+
 def payload(symbol: str = "QQQ", tf: str = "5m", expiry: str | None = None) -> dict:
     t0 = time.time()
     sym = _norm_sym(symbol)
@@ -1047,6 +1208,7 @@ def payload(symbol: str = "QQQ", tf: str = "5m", expiry: str | None = None) -> d
             "n_contracts": opt_bundle.get("n_contracts") or 0,
             "error": opt_bundle.get("error"),
         },
+        "quant_chart": _build_quant_chart(sym, spot, opt_bundle, levels, gex_heatmap),
         "levels": levels,
         "gex_heatmap": gex_heatmap,
         "unusual_flow": unusual_flow,

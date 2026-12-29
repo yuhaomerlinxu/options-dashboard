@@ -218,6 +218,24 @@ class Mixin:
             except Exception as e:
                 r={'ok':False,'error':str(e)}
             self.send(200 if r.get('ok') else 400,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8');return
+        if p == '/api/quant/history':
+            try:
+                n=int(self.headers.get('Content-Length') or 0)
+            except (TypeError,ValueError):
+                n=0
+            if n<=0 or n>5000000:
+                self.send(400,json.dumps({'ok':False,'error':'bad content-length'}).encode(),'application/json; charset=utf-8');return
+            raw=self.rfile.read(n)
+            try:
+                doc=json.loads(raw)
+            except Exception:
+                self.send(400,json.dumps({'ok':False,'error':'invalid json'}).encode(),'application/json; charset=utf-8');return
+            try:
+                import quant_history
+                r=quant_history.ingest(doc)
+            except Exception as e:
+                r={'ok':False,'error':str(e)}
+            self.send(200 if r.get('ok') else 400,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8');return
         if p in ('/api/strategy/spx_snapshot','/strategy/spx_snapshot'):
             try:
                 n=int(self.headers.get('Content-Length') or 0)
@@ -381,6 +399,15 @@ class Mixin:
         elif p.startswith('/qqq'+'/radar'):radar.handle(self,p,'')
         elif p=='/qqq'+'/static/lwc.js':self.send(200,LWC,'application/javascript')
         elif p in ('/quant','/qqq/quant'):self.send(200,open(os.path.join(D,'quant.html'),'rb').read(),'text/html; charset=utf-8')
+        elif p=='/api/quant/history/status':
+            qs=parse_qs(urlparse(self.path).query)
+            sy=(qs.get('symbol') or qs.get('s') or [None])[0]
+            try:
+                import quant_history
+                r=quant_history.status(sy)
+            except Exception as e:
+                r={'ok':False,'error':str(e)[:200]}
+            self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8')
         elif p=='/api/quant':
             qs=parse_qs(urlparse(self.path).query)
             try:

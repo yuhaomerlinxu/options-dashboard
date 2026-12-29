@@ -3,328 +3,226 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>量化看板 · QQQ / SPY / SPX 实时期权量化</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111827'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fff' font-size='18' font-family='sans-serif' font-weight='800'%3E%E2%88%9E%3C/text%3E%3C/svg%3E">
-<script src="/qqq/static/lwc.js"></script>
+<title>量化看板 · SPX / QQQ / SPY 期权量化图</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c4a6e'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fff' font-size='17' font-family='sans-serif' font-weight='800'%3EG%3C/text%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#e6f5fb;
+  --bg-grad:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%);
   --card:#ffffff;
-  --card-alt:#f8fafc;
+  --card-alt:#f4fafd;
   --line:#c5e4f0;
   --line-soft:#dceef6;
-  --ink:#111827;
-  --ink2:#374151;
-  --muted:#3e627c;
+  --ink:#0f2438;
+  --ink2:#27445d;
+  --muted:#456984;
   --dim:#6b8aa0;
-  --green:#16a34a;
+  --accent:#0284c7;
+  --accent-soft:#e0f2fe;
+  --green:#15803d;
+  --green-bright:#16a34a;
   --green-soft:#dcfce7;
   --green-bd:#86efac;
   --red:#dc2626;
   --red-soft:#fee2e2;
   --red-bd:#fca5a5;
-  --blue:#2563eb;
-  --blue-soft:#dbeafe;
-  --blue-bd:#93c5fd;
-  --indigo:#4f46e5;
-  --amber:#d97706;
+  --amber:#b45309;
   --amber-soft:#fef3c7;
-  --purple:#7c3aed;
+  --amber-bd:#fcd34d;
+  --navy:#0f2942;
   --mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
   --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:var(--bg);background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:var(--ink);font-family:var(--sans);font-size:13px;-webkit-font-smoothing:antialiased}
+html,body{
+  min-height:100%;
+  background:var(--bg);
+  background:var(--bg-grad) fixed;
+  color:var(--ink);
+  font-family:var(--sans);
+  font-size:13px;
+  -webkit-font-smoothing:antialiased;
+}
 button,select,input{font-family:inherit;font-size:inherit;color:inherit}
 
 /* Top Bar */
 .topbar{
-  position:sticky;top:0;z-index:40;height:48px;background:#fff;
+  position:sticky;top:0;z-index:40;
+  background:rgba(255,255,255,.94);
+  backdrop-filter:blur(8px);
   border-bottom:1px solid var(--line);
+  padding:6px 12px;
   display:flex;align-items:center;justify-content:space-between;
-  padding:0 12px;gap:10px;
+  gap:8px;flex-wrap:wrap;
 }
-.tb-left,.tb-mid,.tb-right{display:flex;align-items:center;gap:8px;min-width:0}
-.brand{display:flex;align-items:center;gap:7px;font-weight:700;font-size:14.5px;color:var(--ink);text-decoration:none;white-space:nowrap;padding-right:6px}
-.brand-logo{
-  width:24px;height:24px;border-radius:6px;background:#111827;color:#fff;
-  display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;letter-spacing:-1px;
+.tb-left,.tb-mid,.tb-right{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+.brand{
+  display:flex;align-items:center;gap:6px;font-weight:800;font-size:14px;
+  color:var(--navy);text-decoration:none;white-space:nowrap;margin-right:2px;
 }
-.sym-strip{display:flex;align-items:center;gap:4px;background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--line)}
-.sym-btn{
-  border:none;background:transparent;padding:4px 9px;border-radius:6px;cursor:pointer;
-  display:flex;align-items:center;gap:6px;white-space:nowrap;transition:all .12s;
+.brand-dot{
+  width:22px;height:22px;border-radius:6px;background:var(--navy);color:#fff;
+  display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;
 }
-.sym-btn:hover{background:rgba(255,255,255,.7)}
-.sym-btn.active{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.07);font-weight:600}
-.sym-btn .sn{font-weight:700;font-size:12.5px}
-.sym-btn .sp{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
-.sym-btn .sc{font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums}
-.sym-btn .st{font-size:10.5px;color:var(--dim);display:none}
-.sym-btn.active .st{display:inline}
+.nav-links{display:flex;align-items:center;gap:4px}
+.nav-a{
+  font-size:11.5px;color:var(--muted);text-decoration:none;padding:3px 7px;
+  border-radius:6px;border:1px solid transparent;white-space:nowrap;
+}
+.nav-a:hover{background:var(--accent-soft);color:var(--navy);border-color:var(--line)}
 
-.tf-group{display:flex;align-items:center;background:var(--bg);padding:2px;border-radius:8px;border:1px solid var(--line)}
-.tf-btn{
-  border:none;background:transparent;padding:4px 8px;border-radius:6px;cursor:pointer;
-  font-size:12px;color:var(--muted);font-weight:500;transition:all .12s;
+.sym-strip{
+  display:flex;align-items:center;gap:3px;background:var(--bg);
+  padding:2px;border-radius:8px;border:1px solid var(--line);
 }
-.tf-btn:hover{color:var(--ink)}
-.tf-btn.active{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.sym-btn{
+  border:none;background:transparent;padding:4px 8px;border-radius:6px;cursor:pointer;
+  display:flex;align-items:center;gap:5px;white-space:nowrap;transition:all .12s;
+}
+.sym-btn:hover{background:rgba(255,255,255,.75)}
+.sym-btn.active{background:#fff;box-shadow:0 1px 2px rgba(15,36,56,.10);font-weight:700}
+.sym-btn .sn{font-weight:800;font-size:12.5px}
+.sym-btn .sp{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums}
+.sym-btn .sc{font-family:var(--mono);font-size:10.5px;font-variant-numeric:tabular-nums}
+.up{color:var(--green)}
+.dn{color:var(--red)}
+
+.ctl-group{
+  display:flex;align-items:center;background:var(--bg);padding:2px;
+  border-radius:8px;border:1px solid var(--line);gap:2px;
+}
+.ctl-btn{
+  border:none;background:transparent;padding:3px 7px;border-radius:6px;cursor:pointer;
+  font-size:11.5px;color:var(--muted);font-weight:600;white-space:nowrap;
+}
+.ctl-btn:hover{color:var(--ink)}
+.ctl-btn.active{background:#fff;color:var(--navy);font-weight:700;box-shadow:0 1px 2px rgba(15,36,56,.08)}
 
 .pill{
-  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;
-  font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--card-alt);color:var(--ink2);white-space:nowrap;
+  display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;
+  font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--card-alt);
+  color:var(--ink2);white-space:nowrap;
 }
 .pill.live{background:var(--green-soft);border-color:var(--green-bd);color:var(--green)}
-.pill.warn{background:var(--amber-soft);border-color:#fcd34d;color:#92400e}
+.pill.warn{background:var(--amber-soft);border-color:var(--amber-bd);color:var(--amber)}
+.pill.err{background:var(--red-soft);border-color:var(--red-bd);color:var(--red)}
 .pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
 
 .ic-btn{
-  height:30px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:#fff;
-  cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink2);
-  transition:background .12s;white-space:nowrap;
+  height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--line);background:#fff;
+  cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;
+  color:var(--ink2);font-weight:600;white-space:nowrap;
 }
 .ic-btn:hover{background:var(--card-alt)}
-.ic-btn.on{border-color:var(--green-bd);background:var(--green-soft);color:var(--green);font-weight:600}
-.exp-sel{
-  height:30px;padding:0 7px;border-radius:7px;border:1px solid var(--line);background:#fff;
-  font-size:11.5px;font-family:var(--mono);color:var(--ink2);cursor:pointer;
-}
+.ic-btn.on{border-color:var(--green-bd);background:var(--green-soft);color:var(--green)}
 
-/* Main App Shell */
-.shell{display:flex;min-height:calc(100vh - 48px)}
+/* Main Container */
+.wrap{max-width:1600px;margin:0 auto;padding:8px 10px 18px}
 
-/* Collapsible Left Sidebar */
-.sidebar{
-  width:206px;flex:0 0 206px;background:#fff;border-right:1px solid var(--line);
-  display:flex;flex-direction:column;justify-content:space-between;
-  transition:width .18s ease,flex-basis .18s ease;overflow:hidden;
+/* Status / Stale Banner */
+.notice-bar{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;
+  background:#fff;border:1px solid var(--line);border-radius:10px;
+  padding:6px 10px;margin-bottom:8px;font-size:11.5px;color:var(--ink2);
 }
-.sidebar.collapsed{width:0;flex-basis:0;border-right:none}
-.sb-inner{padding:10px 8px;overflow-y:auto;flex:1}
-.sb-head{display:flex;align-items:center;justify-content:space-between;padding:2px 8px 8px;color:var(--muted);font-size:11.5px;font-weight:600}
-.sb-sec{margin-top:10px}
-.sb-sec-title{font-size:11px;color:var(--dim);font-weight:600;padding:4px 8px;letter-spacing:.02em}
-.sb-item{
-  width:100%;border:none;background:transparent;padding:7px 8px;border-radius:7px;
-  display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;
-  color:var(--ink2);font-size:12.5px;text-align:left;transition:background .12s;text-decoration:none;
-}
-.sb-item:hover{background:var(--bg)}
-.sb-item .lhs{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sb-item .ico{width:16px;text-align:center;color:var(--muted);font-size:13px;flex-shrink:0}
-.sb-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;border:1.5px solid var(--green);background:transparent}
-.sb-item.on .sb-dot{background:var(--green)}
-.sb-item.on{color:var(--ink);font-weight:500}
-.sb-foot{
-  border-top:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;justify-content:space-between;
-  font-size:11.5px;color:var(--muted);
-}
+.notice-bar.stale{background:var(--amber-soft);border-color:var(--amber-bd);color:var(--amber)}
+.notice-bar.error{background:var(--red-soft);border-color:var(--red-bd);color:var(--red)}
+.notice-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.notice-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--muted)}
 
-/* Workspace Grid */
-.workspace{flex:1;min-width:0;padding:10px;display:flex;flex-direction:column;gap:10px}
-.banner{
-  display:none;padding:7px 11px;border-radius:8px;font-size:12px;
-  background:#fffbeb;border:1px solid #fde68a;color:#92400e;align-items:center;justify-content:space-between;gap:8px;
+/* View Tab Switcher */
+.view-tabs{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap;justify-content:space-between}
+.tab-pills{display:flex;gap:4px;background:rgba(255,255,255,.7);padding:3px;border-radius:9px;border:1px solid var(--line)}
+.tab-btn{
+  border:none;background:transparent;padding:5px 12px;border-radius:7px;cursor:pointer;
+  font-size:12px;font-weight:700;color:var(--muted);
 }
-.banner.show{display:flex}
-.grid{
-  display:grid;
-  grid-template-columns:minmax(0,1.32fr) minmax(0,1fr) minmax(0,1.06fr);
-  gap:10px;
-  align-items:stretch;
-}
-
-/* Cards */
-.card{
-  background:var(--card);border:1px solid var(--line);border-radius:10px;
-  display:flex;flex-direction:column;min-width:0;overflow:hidden;
-  box-shadow:0 1px 2px rgba(15,23,42,.03);
-}
-.card.hidden{display:none}
-.card.fullscreen{
-  position:fixed;inset:54px 12px 12px 12px;z-index:50;height:auto !important;max-height:none !important;
-  box-shadow:0 20px 50px rgba(15,23,42,.22);
-}
-.card-hdr{
-  min-height:36px;padding:6px 10px;border-bottom:1px solid var(--line-soft);
-  display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
-  background:#fff;
-}
-.card-title{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;color:var(--ink)}
-.card-tools{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.tab-btn.active{background:var(--navy);color:#fff}
+.ind-toggles{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .chip{
-  border:1px solid var(--line);background:var(--card-alt);color:var(--muted);
-  padding:2px 7px;border-radius:5px;font-size:11px;cursor:pointer;font-weight:500;
-}
-.chip.active{background:#111827;border-color:#111827;color:#fff}
-.chip.green{background:var(--green-soft);border-color:var(--green-bd);color:var(--green)}
-.chip.plain{cursor:default}
-.mini-btn{
-  width:24px;height:24px;border-radius:5px;border:1px solid transparent;background:transparent;
-  cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;font-size:12px;
-}
-.mini-btn:hover{background:var(--bg);color:var(--ink)}
-.card-body{padding:8px 10px;flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
-
-/* K-line Panel */
-.kline-card{min-height:540px}
-.ohlc-hud{
-  display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-family:var(--mono);
-  font-size:11px;color:var(--ink2);padding:0 2px 6px;font-variant-numeric:tabular-nums;
-}
-.ohlc-hud b{font-weight:600}
-.ma5{color:#f59e0b}.ma10{color:#3b82f6}.ma20{color:#8b5cf6}
-#klineWrap{flex:1;min-height:260px;width:100%;position:relative}
-.edge-bar{
-  position:absolute;left:8px;right:74px;z-index:12;pointer-events:none;
-  display:none;flex-wrap:wrap;gap:4px;align-items:center;
-}
-.edge-bar.show{display:flex}
-.edge-bar.top{top:5px}
-.edge-bar.bot{bottom:6px}
-.edge-pill{
-  display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;
-  font-family:var(--mono);font-size:10.5px;font-weight:600;line-height:1.3;
-  background:rgba(255,255,255,.94);border:1px solid var(--line);
-  box-shadow:0 1px 4px rgba(15,23,42,.08);backdrop-filter:blur(2px);
-}
-.ind-box{
-  border-top:1px solid var(--line-soft);display:flex;flex-direction:column;
-  flex-shrink:0;height:96px;position:relative;
-}
-.ind-box.hidden{display:none}
-.card.fullscreen .ind-box{height:122px}
-.ind-hdr{
-  display:flex;align-items:center;gap:10px;padding:3px 4px 1px;
-  font-family:var(--mono);font-size:10.5px;color:var(--muted);
-  font-variant-numeric:tabular-nums;flex-shrink:0;
-}
-.ind-hdr b{font-weight:700}
-.ind-wrap{flex:1;min-height:0;width:100%;position:relative}
-.level-legend{
-  display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-top:6px;
-  border-top:1px solid var(--line-soft);font-size:11px;font-family:var(--mono);
-}
-.leg-item{display:inline-flex;align-items:center;gap:4px}
-.leg-dash{width:14px;height:0;border-top:1.5px dashed currentColor}
-
-/* Unusual Options Flow Panel */
-.flow-card{min-height:540px;max-height:580px}
-.flow-summary{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-  padding:5px 8px;background:var(--card-alt);border:1px solid var(--line-soft);border-radius:7px;
-  margin-bottom:6px;font-size:11.5px;font-family:var(--mono);font-variant-numeric:tabular-nums;
-}
-.flow-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding-right:2px}
-.flow-row{
-  display:grid;grid-template-columns:54px minmax(0,1fr) 76px;gap:8px;align-items:center;
-  padding:6px 8px;border:1px solid var(--line-soft);border-radius:7px;background:#fff;
-  transition:background .1s;
-}
-.flow-row:hover{background:var(--card-alt)}
-.flow-meta{font-family:var(--mono);font-size:10.5px;color:var(--muted);line-height:1.35}
-.flow-main{min-width:0}
-.flow-top{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink)}
-.cp-tag{
-  display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:4px;
-  font-size:10.5px;font-weight:800;font-family:var(--mono);
-}
-.cp-c{background:var(--green-soft);color:var(--green)}
-.cp-p{background:var(--red-soft);color:var(--red)}
-.flow-sub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:2px;display:flex;gap:7px;flex-wrap:wrap}
-.flow-rhs{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
-.flow-vol{font-size:13px;font-weight:700}
-.flow-ratio{font-size:10.5px;color:var(--muted);margin-top:1px}
-.flow-ratio.hot{color:#b45309;font-weight:700}
-
-/* GEX Heatmap Panel */
-.gex-card{min-height:540px;max-height:580px}
-.gex-canvas-wrap{flex:1;min-height:430px;position:relative;overflow:hidden}
-#gexCanvas{width:100%;height:100%;display:block}
-.gex-tip{
-  position:absolute;pointer-events:none;display:none;z-index:20;
-  background:rgba(17,24,39,.94);color:#fff;padding:7px 9px;border-radius:7px;
-  font-size:11px;font-family:var(--mono);line-height:1.45;box-shadow:0 8px 20px rgba(0,0,0,.18);
+  border:1px solid var(--line);background:#fff;color:var(--muted);
+  padding:3px 8px;border-radius:999px;font-size:11px;font-weight:600;cursor:pointer;
   white-space:nowrap;
 }
-.gex-scale{
-  display:flex;align-items:center;gap:8px;padding-top:6px;border-top:1px solid var(--line-soft);
-  font-family:var(--mono);font-size:10.5px;color:var(--muted);
-}
-.gex-grad{flex:1;height:6px;border-radius:999px;background:linear-gradient(90deg,#ef4444 0%,#f3f4f6 50%,#16a34a 100%)}
+.chip.active{background:var(--accent-soft);border-color:#7dd3fc;color:var(--navy)}
 
-/* GEX Key Levels Panel */
-.levels-card{min-height:350px}
-.lvl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
-.lvl-box{
-  border:1px solid var(--line-soft);background:var(--card-alt);border-radius:8px;padding:7px 9px;
+/* Chart Card Stack */
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 2px 10px rgba(14,74,110,.05);overflow:hidden;margin-bottom:8px;
 }
-.lvl-k{font-size:11px;color:var(--muted);display:flex;align-items:center;justify-content:space-between}
-.lvl-v{font-family:var(--mono);font-size:15px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
-.lvl-d{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:1px}
-.lvl-table{width:100%;border-collapse:collapse;font-size:11.5px;font-family:var(--mono)}
-.lvl-table td{padding:5px 4px;border-top:1px solid var(--line-soft)}
-.lvl-table td:last-child{text-align:right;font-weight:600}
+.card-hdr{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;
+  padding:7px 11px;border-bottom:1px solid var(--line-soft);background:var(--card-alt);
+}
+.card-title{display:flex;align-items:center;gap:7px;font-weight:800;font-size:12.5px;color:var(--navy);flex-wrap:wrap}
+.sub-badge{
+  font-size:10.5px;font-weight:600;color:var(--muted);background:#fff;
+  border:1px solid var(--line);border-radius:999px;padding:1px 7px;white-space:nowrap;
+}
+.legend-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.leg-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.leg-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.leg-line{width:12px;height:2px;display:inline-block;border-radius:1px}
 
-/* IV Radar Panel */
-.radar-card{min-height:350px;max-height:410px}
-.radar-search{
-  width:100%;height:30px;padding:0 9px;border-radius:7px;border:1px solid var(--line);
-  background:var(--card-alt);font-size:12px;margin-bottom:6px;outline:none;
-}
-.radar-search:focus{border-color:#93c5fd;background:#fff}
-.radar-scroll{flex:1;overflow-y:auto}
-.radar-tbl{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
-.radar-tbl th{
-  position:sticky;top:0;background:#fff;z-index:2;text-align:left;padding:4px 5px;
-  font-size:10.5px;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line);
-}
-.radar-tbl th.r,.radar-tbl td.r{text-align:right;font-family:var(--mono)}
-.radar-tbl td{padding:5px 5px;border-bottom:1px solid var(--line-soft)}
-.radar-tbl tr.grp td{background:var(--card-alt);font-size:10.5px;font-weight:700;color:var(--muted);padding:4px 6px}
-.radar-tbl tr.clickable{cursor:pointer}
-.radar-tbl tr.clickable:hover{background:#eff6ff}
-.radar-tbl tr.sel{background:#eff6ff;font-weight:700}
-.bar-track{width:64px;height:6px;border-radius:999px;background:#e5e7eb;overflow:hidden;display:inline-block;vertical-align:middle}
-.bar-fill{height:100%;border-radius:999px;background:#3b82f6}
+.canvas-box{position:relative;width:100%;background:#fff}
+.canvas-box canvas{display:block;width:100%;height:100%}
+#mainCanvasBox{height:470px}
+#driftCanvasBox{height:142px}
+#flowCanvasBox{height:118px}
 
-/* Bottom-Right Volatility Cards + IV Smile */
-.vol-card{min-height:350px}
-.kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
-.kpi{
-  border:1px solid var(--line-soft);border-radius:8px;padding:7px 7px 5px;background:#fff;
-  display:flex;flex-direction:column;justify-content:space-between;min-width:0;
+.hover-tip{
+  position:absolute;pointer-events:none;z-index:20;display:none;
+  background:rgba(15,41,66,.94);color:#f0f9ff;border-radius:8px;
+  padding:7px 9px;font-size:11px;line-height:1.45;font-family:var(--mono);
+  box-shadow:0 6px 18px rgba(0,0,0,.22);max-width:290px;white-space:pre-line;
 }
-.kpi-top{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:var(--muted);gap:3px;white-space:nowrap}
-.kpi-chg{font-family:var(--mono);font-size:10.5px;font-weight:700}
-.kpi-val{font-family:var(--mono);font-size:14.5px;font-weight:800;margin:2px 0;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kpi-sub{font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kpi-spark{width:100%;height:22px;margin-top:3px;display:block}
-.smile-wrap{flex:1;min-height:170px;display:flex;flex-direction:column;border-top:1px solid var(--line-soft);padding-top:6px}
-.smile-hdr{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--ink2);margin-bottom:4px}
-#smileSvg{width:100%;flex:1;min-height:135px;display:block}
-.wall-pills{display:flex;flex-wrap:wrap;gap:6px;padding-top:5px;border-top:1px solid var(--line-soft);font-family:var(--mono);font-size:10.5px}
-.wp{padding:2px 6px;border-radius:5px;font-weight:600}
-.wp-g{background:var(--green-soft);color:var(--green)}
-.wp-r{background:var(--red-soft);color:var(--red)}
-.wp-b{background:var(--blue-soft);color:var(--blue)}
-.wp-a{background:var(--amber-soft);color:#b45309}
 
-.up{color:var(--green)}.dn{color:var(--red)}.flat{color:var(--muted)}
-.empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:12px;padding:18px;text-align:center}
-
-/* Responsive */
-@media (max-width: 1200px){
-  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .kline-card{grid-column:span 2}
+.defs-strip{
+  background:rgba(255,255,255,.82);border:1px solid var(--line);border-radius:10px;
+  padding:7px 11px;font-size:11px;color:var(--muted);line-height:1.6;
 }
-@media (max-width: 820px){
-  .topbar{height:auto;flex-wrap:wrap;padding:6px 8px}
-  .sidebar{position:fixed;left:0;top:48px;bottom:0;z-index:45;box-shadow:0 12px 30px rgba(0,0,0,.15)}
-  .grid{grid-template-columns:minmax(0,1fr)}
-  .kline-card{grid-column:span 1}
-  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+.defs-strip b{color:var(--navy)}
+
+/* Extended Panels Tab */
+.ext-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kv-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px}
+.kv{background:var(--card-alt);border:1px solid var(--line-soft);border-radius:8px;padding:7px 9px}
+.kv .k{font-size:10.5px;color:var(--muted);margin-bottom:2px}
+.kv .v{font-family:var(--mono);font-size:14px;font-weight:800;color:var(--navy)}
+.tbl-wrap{max-height:300px;overflow:auto;padding:0 10px 10px}
+table.dt{width:100%;border-collapse:collapse;font-size:11.5px;font-family:var(--mono)}
+table.dt th{
+  position:sticky;top:0;background:var(--card-alt);color:var(--muted);
+  text-align:right;padding:6px 6px;border-bottom:1px solid var(--line);font-family:var(--sans);font-weight:700;
+}
+table.dt th:first-child,table.dt td:first-child{text-align:left}
+table.dt td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line-soft)}
+.smile-box{height:230px;padding:6px}
+.hidden{display:none!important}
+
+/* Tablet Landscape (1024x768) */
+@media (max-width:1100px){
+  .nav-links{display:none}
+  #mainCanvasBox{height:430px}
+  #driftCanvasBox{height:128px}
+  #flowCanvasBox{height:108px}
+}
+
+/* Phone Responsive (390px) */
+@media (max-width:680px){
+  .topbar{padding:5px 8px;gap:5px}
+  .wrap{padding:6px 6px 14px}
+  .brand{font-size:13px}
+  .sym-btn{padding:3px 6px;gap:3px}
+  .sym-btn .sc{display:none}
+  #mainCanvasBox{height:370px}
+  #driftCanvasBox{height:120px}
+  #flowCanvasBox{height:100px}
+  .ext-grid{grid-template-columns:1fr}
+  .kv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .card-hdr{padding:6px 8px}
+  .legend-row{gap:6px;font-size:10.5px}
 }
 </style>
 </head>
@@ -332,1469 +230,1075 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
 
 <header class="topbar">
   <div class="tb-left">
-    <button id="sbToggle" class="ic-btn" type="button" title="展开/收起侧边栏">☰</button>
-    <a class="brand" href="/quant"><span class="brand-logo">∞</span><span>量化看板</span></a>
+    <a class="brand" href="/quant?symbol=SPX&amp;tf=5m"><span class="brand-dot">G</span>量化看板</a>
+    <nav class="nav-links">
+      <a class="nav-a" href="/strategy">策略雷达</a>
+      <a class="nav-a" href="/strategy/fly">蝶式雷达</a>
+      <a class="nav-a" href="/qqq">QQQ实时</a>
+    </nav>
     <div class="sym-strip" id="symStrip">
-      <button class="sym-btn active" data-sym="QQQ"><span class="sn">QQQ</span><span class="sp">--</span><span class="sc flat">--</span><span class="st"></span></button>
-      <button class="sym-btn" data-sym="SPY"><span class="sn">SPY</span><span class="sp">--</span><span class="sc flat">--</span><span class="st"></span></button>
-      <button class="sym-btn" data-sym="SPX"><span class="sn">SPX</span><span class="sp">--</span><span class="sc flat">--</span><span class="st"></span></button>
+      <button class="sym-btn" data-sym="SPX"><span class="sn">SPX</span><span class="sp" id="px-SPX">--</span><span class="sc" id="ch-SPX">--</span></button>
+      <button class="sym-btn" data-sym="QQQ"><span class="sn">QQQ</span><span class="sp" id="px-QQQ">--</span><span class="sc" id="ch-QQQ">--</span></button>
+      <button class="sym-btn" data-sym="SPY"><span class="sn">SPY</span><span class="sp" id="px-SPY">--</span><span class="sc" id="ch-SPY">--</span></button>
     </div>
   </div>
-
   <div class="tb-mid">
-    <div class="tf-group" id="tfGroup">
-      <button class="tf-btn" data-tf="1m">1m</button>
-      <button class="tf-btn active" data-tf="5m">5m</button>
-      <button class="tf-btn" data-tf="15m">15m</button>
-      <button class="tf-btn" data-tf="30m">30m</button>
-      <button class="tf-btn" data-tf="1h">1h</button>
-      <button class="tf-btn" data-tf="1D">1D</button>
+    <div class="ctl-group">
+      <span class="ctl-btn active" style="cursor:default">1D</span>
+      <button class="ctl-btn" data-tf="1m">1m</button>
+      <button class="ctl-btn" data-tf="5m">5m</button>
+      <button class="ctl-btn" data-tf="15m">15m</button>
+      <button class="ctl-btn" data-tf="30m">30m</button>
+      <button class="ctl-btn" data-tf="1h">1h</button>
     </div>
+    <span class="pill" id="phasePill"><span class="dot"></span><span id="phaseTxt">加载中</span></span>
   </div>
-
   <div class="tb-right">
-    <select id="expSel" class="exp-sel" title="期权到期日"></select>
-    <span id="phasePill" class="pill"><span class="dot"></span><span id="phaseTxt">加载中</span></span>
-    <span id="updBadge" class="pill" title="北京时间更新时间">--:--:--</span>
-    <button id="autoBtn" class="ic-btn on" type="button">● 自动</button>
-    <button id="refBtn" class="ic-btn" type="button">↻ 刷新</button>
+    <span class="pill" id="srcPill" title="数据源与更新时间">--</span>
+    <button class="ic-btn on" id="autoBtn" type="button">● 自动</button>
+    <button class="ic-btn" id="refBtn" type="button">↻ 刷新</button>
   </div>
 </header>
 
-<div class="shell">
-  <aside class="sidebar" id="sidebar">
-    <div class="sb-inner">
-      <div class="sb-head"><span>卡片</span><span id="activeCnt">7</span></div>
+<main class="wrap">
+  <div class="notice-bar" id="noticeBar">
+    <div class="notice-left" id="noticeLeft">正在加载期权链与 K 线数据…</div>
+    <div class="notice-right" id="noticeRight">--</div>
+  </div>
 
-      <div class="sb-sec">
-        <div class="sb-sec-title">图表</div>
-        <button class="sb-item on" data-panel="kline"><span class="lhs"><span class="ico">▤</span>K线</span><span class="sb-dot"></span></button>
-        <button class="sb-item on" data-panel="volsub"><span class="lhs"><span class="ico">▥</span>成交量 · 副图</span><span class="sb-dot"></span></button>
-        <button class="sb-item on" data-panel="gex"><span class="lhs"><span class="ico">▦</span>有效 Gamma 热力图</span><span class="sb-dot"></span></button>
-        <button class="sb-item on" data-panel="vol"><span class="lhs"><span class="ico">∿</span>隐含波动率</span><span class="sb-dot"></span></button>
-        <button class="sb-item on" data-panel="smile"><span class="lhs"><span class="ico">◠</span>隐含波动率微笑</span><span class="sb-dot"></span></button>
+  <div class="view-tabs">
+    <div class="tab-pills">
+      <button class="tab-btn active" id="tabMain" type="button">量化主图</button>
+      <button class="tab-btn" id="tabExt" type="button">扩展面板（关键位 / 异动 / IV微笑 / 雷达）</button>
+    </div>
+    <div class="ind-toggles" id="indToggles">
+      <button class="chip active" id="togDots" type="button">GEX圆点</button>
+      <button class="chip active" id="togLvls" type="button">CW/PW/ZG线</button>
+      <button class="chip" id="togMA" type="button">MA均线</button>
+    </div>
+  </div>
+
+  <!-- Primary Quant Chart View -->
+  <section id="viewMain">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">
+          <span id="chartTitle">量化主图 · SPX</span>
+          <span class="sub-badge" id="expBadge">到期日加载中</span>
+          <span class="sub-badge" id="rthBadge">RTH 09:30–16:00 ET (22:30–05:00 北京)</span>
+        </div>
+        <div class="legend-row">
+          <span class="leg-item"><span class="leg-dot" style="background:var(--green-bright)"></span>正GEX</span>
+          <span class="leg-item"><span class="leg-dot" style="background:var(--red)"></span>负GEX</span>
+          <span class="leg-item">圆点大小=量级</span>
+          <span class="leg-item"><span class="leg-line" style="background:var(--green)"></span>CW</span>
+          <span class="leg-item"><span class="leg-line" style="background:var(--red)"></span>PW</span>
+          <span class="leg-item"><span class="leg-line" style="background:var(--amber)"></span>ZG</span>
+        </div>
       </div>
-
-      <div class="sb-sec">
-        <div class="sb-sec-title">期权与资金流</div>
-        <button class="sb-item on" data-panel="flow"><span class="lhs"><span class="ico">☆</span>期权异动</span><span class="sb-dot"></span></button>
-        <button class="sb-item on" data-panel="levels"><span class="lhs"><span class="ico">◎</span>GEX 关键价位</span><span class="sb-dot"></span></button>
-      </div>
-
-      <div class="sb-sec">
-        <div class="sb-sec-title">市场</div>
-        <button class="sb-item on" data-panel="radar"><span class="lhs"><span class="ico">⌖</span>IV 雷达</span><span class="sb-dot"></span></button>
-      </div>
-
-      <div class="sb-sec">
-        <div class="sb-sec-title">其他页面</div>
-        <a class="sb-item" href="/cockpit"><span class="lhs"><span class="ico">↗</span>实时驾驶舱</span></a>
-        <a class="sb-item" href="/live5"><span class="lhs"><span class="ico">↗</span>5分信号实时</span></a>
-        <a class="sb-item" href="/qqq"><span class="lhs"><span class="ico">↗</span>QQQ 实时</span></a>
-        <a class="sb-item" href="/strategy?symbol=QQQ"><span class="lhs"><span class="ico">↗</span>策略雷达</span></a>
-        <a class="sb-item" href="/strategy/fly?symbol=SPX"><span class="lhs"><span class="ico">↗</span>蝶式雷达</span></a>
-        <a class="sb-item" href="/"><span class="lhs"><span class="ico">↗</span>期权看板</span></a>
+      <div class="canvas-box" id="mainCanvasBox">
+        <canvas id="mainCanvas"></canvas>
+        <div class="hover-tip" id="hoverTip"></div>
       </div>
     </div>
 
-    <div class="sb-foot">
-      <button id="resetLayout" class="chip" type="button">重置布局</button>
-      <button id="sbCollapse" class="mini-btn" type="button" title="收起侧边栏">«</button>
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">
+          <span>Call / Put 累计成交权利金差（估算）</span>
+          <span class="sub-badge">按5分钟快照累计成交额（无逐笔买卖方向，非机构净流）</span>
+        </div>
+        <div class="legend-row">
+          <span class="leg-item"><span class="leg-line" style="background:var(--green-bright)"></span>Call 累计成交额</span>
+          <span class="leg-item"><span class="leg-line" style="background:var(--red)"></span>Put 累计成交额</span>
+          <span class="leg-item"><span class="leg-line" style="background:var(--accent)"></span>Call−Put 差值</span>
+        </div>
+      </div>
+      <div class="canvas-box" id="driftCanvasBox">
+        <canvas id="driftCanvas"></canvas>
+      </div>
     </div>
-  </aside>
 
-  <main class="workspace">
-    <div id="proxyBanner" class="banner"></div>
-
-    <div class="grid" id="mainGrid">
-      <!-- 1. K线 + 成交量副图 -->
-      <section class="card kline-card" id="card-kline">
-        <div class="card-hdr">
-          <div class="card-title">
-            <span>▤ K线</span>
-            <span id="klineSrc" class="chip plain">--</span>
-          </div>
-          <div class="card-tools">
-            <button id="togVol" class="chip active" type="button">成交量</button>
-            <button id="togMA" class="chip active" type="button">MA</button>
-            <button id="togLvls" class="chip active" type="button">关键位</button>
-            <button id="togFitLvls" class="chip active" type="button" title="开启：纵轴自动包含附近关键位；关闭：仅按K线缩放">适配关键位</button>
-            <button id="togRsi" class="chip active" type="button">RSI</button>
-            <button id="togKd" class="chip active" type="button">SlowKD</button>
-            <button class="mini-btn fs-btn" data-card="card-kline" type="button" title="全屏">⛶</button>
-          </div>
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title">
+          <span>5分钟 Call / Put 成交量（估算）</span>
+          <span class="sub-badge">5分钟快照增量成交张数（Call vs Put，无逐笔方向）</span>
         </div>
-        <div class="card-body">
-          <div class="ohlc-hud" id="ohlcHud">加载 K 线中…</div>
-          <div id="klineWrap">
-            <div class="edge-bar top" id="edgeTop"></div>
-            <div class="edge-bar bot" id="edgeBot"></div>
-          </div>
-          <div class="ind-box" id="rsiBox">
-            <div class="ind-hdr" id="rsiHud">RSI(14) <b>--</b> <span style="color:var(--dim)">30 / 70</span></div>
-            <div class="ind-wrap" id="rsiWrap"></div>
-          </div>
-          <div class="ind-box" id="kdBox">
-            <div class="ind-hdr" id="kdHud">SlowKD(9,3,3) <span style="color:#2563eb">K <b>--</b></span> <span style="color:#f59e0b">D <b>--</b></span> <span style="color:var(--dim)">20 / 80</span></div>
-            <div class="ind-wrap" id="kdWrap"></div>
-          </div>
-          <div class="level-legend" id="levelLegend"></div>
+        <div class="legend-row">
+          <span class="leg-item"><span class="leg-dot" style="background:var(--green-bright)"></span>Call 5m 成交张数</span>
+          <span class="leg-item"><span class="leg-dot" style="background:var(--red)"></span>Put 5m 成交张数</span>
         </div>
-      </section>
-
-      <!-- 2. 期权异动 -->
-      <section class="card flow-card" id="card-flow">
-        <div class="card-hdr">
-          <div class="card-title">
-            <span>☆ 期权异动</span>
-            <span id="flowBasis" class="chip plain">实时期权链</span>
-          </div>
-          <div class="card-tools">
-            <button class="chip active flow-sort" data-sort="volume" type="button">成交量</button>
-            <button class="chip flow-sort" data-sort="vol_oi" type="button">Vol/OI</button>
-            <button class="chip flow-sort" data-sort="notional" type="button">名义</button>
-            <button class="mini-btn fs-btn" data-card="card-flow" type="button" title="全屏">⛶</button>
-          </div>
-        </div>
-        <div class="card-body">
-          <div class="flow-summary" id="flowSummary">加载期权链中…</div>
-          <div class="flow-list" id="flowList"><div class="empty">加载中…</div></div>
-        </div>
-      </section>
-
-      <!-- 3. 有效 Gamma 热力图 -->
-      <section class="card gex-card" id="card-gex">
-        <div class="card-hdr">
-          <div class="card-title">
-            <span>▦ 有效 Gamma 热力图</span>
-            <span id="gexExp" class="chip plain">--</span>
-          </div>
-          <div class="card-tools">
-            <button class="chip active gex-mode" data-mode="gex_oi" type="button">GEX(OI)</button>
-            <button class="chip gex-mode" data-mode="gex_vol" type="button">GEX(Vol)</button>
-            <button class="chip gex-mode" data-mode="dex" type="button">DEX</button>
-            <button class="mini-btn fs-btn" data-card="card-gex" type="button" title="全屏">⛶</button>
-          </div>
-        </div>
-        <div class="card-body">
-          <div class="gex-canvas-wrap" id="gexWrap">
-            <canvas id="gexCanvas"></canvas>
-            <div class="gex-tip" id="gexTip"></div>
-          </div>
-          <div class="gex-scale">
-            <span id="gexMinLbl">--</span>
-            <div class="gex-grad"></div>
-            <span id="gexMaxLbl">--</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- 4. GEX 关键价位 -->
-      <section class="card levels-card" id="card-levels">
-        <div class="card-hdr">
-          <div class="card-title">
-            <span>◎ GEX 关键价位</span>
-            <span id="lvlSrc" class="chip plain">--</span>
-          </div>
-          <div class="card-tools">
-            <button class="mini-btn fs-btn" data-card="card-levels" type="button" title="全屏">⛶</button>
-          </div>
-        </div>
-        <div class="card-body" id="levelsBody"><div class="empty">加载中…</div></div>
-      </section>
-
-      <!-- 5. IV 雷达 -->
-      <section class="card radar-card" id="card-radar">
-        <div class="card-hdr">
-          <div class="card-title">
-            <span>⌖ IV 雷达</span>
-            <span id="radarUpd" class="chip plain">--</span>
-          </div>
-          <div class="card-tools">
-            <button class="mini-btn fs-btn" data-card="card-radar" type="button" title="全屏">⛶</button>
-          </div>
-        </div>
-        <div class="card-body">
-          <input id="radarSearch" class="radar-search" type="text" placeholder="搜索代码 (QQQ, SPY, NVDA...)">
-          <div class="radar-scroll">
-            <table class="radar-tbl">
-              <thead><tr><th>代码</th><th class="r">现价</th><th class="r">涨跌</th><th class="r">ATM IV</th><th class="r">20D HV</th><th class="r">IV 水平</th></tr></thead>
-              <tbody id="radarBody"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- 6. 隐含波动率 & IV 微笑 -->
-      <section class="card vol-card" id="card-vol">
-        <div class="card-hdr">
-          <div class="card-title">
-            <span>∿ 隐含波动率 & 微笑</span>
-            <span id="volExp" class="chip plain">--</span>
-          </div>
-          <div class="card-tools">
-            <button class="mini-btn fs-btn" data-card="card-vol" type="button" title="全屏">⛶</button>
-          </div>
-        </div>
-        <div class="card-body">
-          <div class="kpi-strip" id="kpiStrip"></div>
-          <div class="smile-wrap" id="smileWrap">
-            <div class="smile-hdr">
-              <span>隐含波动率微笑 (Call 绿 / Put 红)</span>
-              <span id="smileRange" style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">--</span>
-            </div>
-            <svg id="smileSvg" viewBox="0 0 420 145" preserveAspectRatio="none"></svg>
-            <div class="wall-pills" id="wallPills"></div>
-          </div>
-        </div>
-      </section>
+      </div>
+      <div class="canvas-box" id="flowCanvasBox">
+        <canvas id="flowCanvas"></canvas>
+      </div>
     </div>
-  </main>
-</div>
+
+    <div class="defs-strip" id="defsStrip">
+      <b>指标口径说明：</b>
+      <b>CW</b> = 现货上方 Call 未平仓量最大行权价；
+      <b>PW</b> = 现货下方 Put 未平仓量最大行权价；
+      <b>ZG</b> = 累计净 GEX 过零插值价位；
+      <b>最大成交</b> = 所含到期日内 Call+Put 成交量最大行权价；
+      <b>0DTE</b> = 最近到期日净 GEX。下方两张子图基于 5 分钟快照的成交额/成交量变化估算，不含逐笔买卖方向，未记录时段严格留空不补造。仅展示客观数据与图表。
+    </div>
+  </section>
+
+  <!-- Extended Existing Panels View -->
+  <section id="viewExt" class="hidden">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-title"><span>关键位与期权汇总</span><span class="sub-badge" id="extLvlSrc">--</span></div>
+      </div>
+      <div class="kv-grid" id="kvGrid"></div>
+    </div>
+    <div class="ext-grid">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title"><span>异动期权合约</span><span class="sub-badge" id="extFlowLbl">--</span></div>
+        </div>
+        <div class="tbl-wrap" id="flowTblWrap"></div>
+      </div>
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title"><span>IV 微笑曲线</span><span class="sub-badge" id="extSmileLbl">--</span></div>
+        </div>
+        <div class="canvas-box smile-box" id="smileBox"><canvas id="smileCanvas"></canvas></div>
+      </div>
+      <div class="card" style="grid-column:1 / -1">
+        <div class="card-hdr">
+          <div class="card-title"><span>波动率与多标的 IV 雷达</span><span class="sub-badge" id="extRadarLbl">--</span></div>
+        </div>
+        <div class="tbl-wrap" id="radarTblWrap"></div>
+      </div>
+    </div>
+  </section>
+</main>
 
 <script>
 (function(){
   const qs = new URLSearchParams(location.search);
-  const DEFAULT_PANELS = {kline:true, volsub:true, gex:true, vol:true, smile:true, flow:true, levels:true, radar:true};
-  const LS_KEY = 'quant_dashboard_prefs_v1';
-
-  function loadPrefs(){
-    try{
-      const p = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
-      return {
-        panels: Object.assign({}, DEFAULT_PANELS, p.panels || {}),
-        sidebarCollapsed: !!p.sidebarCollapsed,
-        showMA: p.showMA !== false,
-        showLevels: p.showLevels !== false,
-        fitLevels: p.fitLevels !== false,
-        showRsi: p.showRsi !== false,
-        showKd: p.showKd !== false,
-      };
-    }catch(e){
-      return {panels:Object.assign({}, DEFAULT_PANELS), sidebarCollapsed:false, showMA:true, showLevels:true, fitLevels:true, showRsi:true, showKd:true};
-    }
-  }
-  function savePrefs(){
-    try{
-      localStorage.setItem(LS_KEY, JSON.stringify({
-        panels: state.panels,
-        sidebarCollapsed: state.sidebarCollapsed,
-        showMA: state.showMA,
-        showLevels: state.showLevels,
-        fitLevels: state.fitLevels,
-        showRsi: state.showRsi,
-        showKd: state.showKd,
-      }));
-    }catch(e){}
-  }
-
-  const prefs = loadPrefs();
   const state = {
-    sym: (qs.get('symbol') || qs.get('s') || 'QQQ').toUpperCase(),
+    sym: (qs.get('symbol') || qs.get('s') || 'SPX').toUpperCase(),
     tf: qs.get('tf') || '5m',
-    expiry: '',
+    tab: 'main',
+    showDots: true,
+    showLvls: true,
+    showMA: false,
     auto: true,
-    flowSort: 'volume',
-    gexMode: 'gex_oi',
-    radarFilter: '',
-    panels: prefs.panels,
-    sidebarCollapsed: prefs.sidebarCollapsed,
-    showMA: prefs.showMA,
-    showLevels: prefs.showLevels,
-    fitLevels: prefs.fitLevels,
-    showRsi: prefs.showRsi,
-    showKd: prefs.showKd,
-    data: null,
     timer: null,
-    loading: false,
+    data: null,
+    geom: null,
   };
-  if(!['QQQ','SPY','SPX'].includes(state.sym)) state.sym = 'QQQ';
-  if(!['1m','5m','15m','30m','1h','1D'].includes(state.tf)) state.tf = '5m';
+  if (!['SPX','QQQ','SPY'].includes(state.sym)) state.sym = 'SPX';
 
   const $ = id => document.getElementById(id);
 
-  // Format helpers
-  const fmtPx = (v, d=2) => (v == null || isNaN(v)) ? '--' : Number(v).toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
-  const fmtPct = (v, sign=true) => (v == null || isNaN(v)) ? '--' : ((sign && v > 0 ? '+' : '') + Number(v).toFixed(2) + '%');
-  const fmtInt = v => (v == null || isNaN(v)) ? '--' : Math.round(Number(v)).toLocaleString('en-US');
-  const fmtMoney = v => {
-    if(v == null || isNaN(v)) return '--';
-    const a = Math.abs(v), s = v < 0 ? '-' : '';
-    if(a >= 1e9) return s + '$' + (a/1e9).toFixed(2) + 'B';
-    if(a >= 1e6) return s + '$' + (a/1e6).toFixed(1) + 'M';
-    if(a >= 1e3) return s + '$' + (a/1e3).toFixed(1) + 'K';
-    return s + '$' + a.toFixed(0);
-  };
-  const fmtGex = v => {
-    if(v == null || isNaN(v)) return '--';
-    const a = Math.abs(v), s = v < 0 ? '-$' : '+$';
-    if(a >= 1e9) return s + (a/1e9).toFixed(2) + 'B';
-    if(a >= 1e6) return s + (a/1e6).toFixed(1) + 'M';
-    if(a >= 1e3) return s + (a/1e3).toFixed(0) + 'K';
-    return s + a.toFixed(0);
-  };
-  const clsChg = v => (v == null || isNaN(v) || Number(v) === 0) ? 'flat' : (Number(v) > 0 ? 'up' : 'dn');
-
-  // Panel visibility & Sidebar
-  function applyLayout(){
-    $('sidebar').classList.toggle('collapsed', state.sidebarCollapsed);
-    $('card-kline').classList.toggle('hidden', !state.panels.kline);
-    $('card-flow').classList.toggle('hidden', !state.panels.flow);
-    $('card-gex').classList.toggle('hidden', !state.panels.gex);
-    $('card-levels').classList.toggle('hidden', !state.panels.levels);
-    $('card-radar').classList.toggle('hidden', !state.panels.radar);
-    const showVolCard = state.panels.vol || state.panels.smile;
-    $('card-vol').classList.toggle('hidden', !showVolCard);
-    $('kpiStrip').style.display = state.panels.vol ? 'grid' : 'none';
-    $('smileWrap').style.display = state.panels.smile ? 'flex' : 'none';
-
-    $('togVol').classList.toggle('active', !!state.panels.volsub);
-    $('togMA').classList.toggle('active', !!state.showMA);
-    $('togLvls').classList.toggle('active', !!state.showLevels);
-    $('togFitLvls').classList.toggle('active', !!state.fitLevels);
-    $('togFitLvls').textContent = state.fitLevels ? '适配关键位' : '仅K线';
-    $('togRsi').classList.toggle('active', !!state.showRsi);
-    $('togKd').classList.toggle('active', !!state.showKd);
-    $('rsiBox').classList.toggle('hidden', !state.showRsi);
-    $('kdBox').classList.toggle('hidden', !state.showKd);
-    applyTimeAxisVisibility();
-
-    let cnt = 0;
-    document.querySelectorAll('.sb-item[data-panel]').forEach(btn => {
-      const k = btn.dataset.panel;
-      const on = !!state.panels[k];
-      btn.classList.toggle('on', on);
-      if(on) cnt++;
-    });
-    $('activeCnt').textContent = cnt;
-    savePrefs();
-    setTimeout(() => { resizeChart(); drawGex(); }, 40);
+  function fmtNum(v, d=2){
+    if (v === null || v === undefined || !isFinite(v)) return '--';
+    return Number(v).toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
   }
-
-  // Lightweight Charts setup (K-line + RSI(14) + SlowKD(9,3,3))
-  let chart = null, candleSer = null, volSer = null, ma5Ser = null, ma10Ser = null, ma20Ser = null;
-  let rsiChart = null, rsiSer = null;
-  let kdChart = null, kdKSer = null, kdDSer = null;
-  let priceLines = [];
-  let activeLevelItems = [];
-  let barMap = new Map();
-  let rsiMap = new Map();
-  let kdMap = new Map();
-  let lastRsiVal = null;
-  let lastKdVal = null;
-  let syncingRange = false;
-  let syncingCrosshair = false;
-
-  const KEY_LEVEL_SPECS = [
-    {k:'call_wall',  label:'看涨墙',   color:'#16a34a', lw:1.5, dashed:true},
-    {k:'put_wall',   label:'看跌墙',   color:'#dc2626', lw:1.5, dashed:true},
-    {k:'zero_gamma', label:'翻转位',   color:'#2563eb', lw:1.5, dashed:true},
-    {k:'max_gamma',  label:'最大伽马', color:'#d97706', lw:1.2, dashed:true},
-    {k:'resist',     label:'GEX阻力',  color:'#059669', lw:1.0, dashed:false},
-    {k:'support',    label:'GEX支撑',  color:'#e11d48', lw:1.0, dashed:false},
-    {k:'max_pain',   label:'最大痛点', color:'#7c3aed', lw:1.2, dashed:true},
-  ];
-
-  function calcRsi(bars, period){
-    const n = period || 14;
-    const data = [];
-    const map = new Map();
-    let last = null;
-    if(!bars.length) return {data, map, last};
-    let avgGain = 0, avgLoss = 0;
-    for(let i = 0; i < bars.length; i++){
-      const b = bars[i];
-      if(i === 0){ data.push({time: b.t}); continue; }
-      const diff = Number(b.c) - Number(bars[i - 1].c);
-      const gain = diff > 0 ? diff : 0;
-      const loss = diff < 0 ? -diff : 0;
-      if(i < n){
-        avgGain += gain;
-        avgLoss += loss;
-        data.push({time: b.t});
-      }else if(i === n){
-        avgGain = (avgGain + gain) / n;
-        avgLoss = (avgLoss + loss) / n;
-        const val = avgLoss === 0 ? 100 : (100 - 100 / (1 + avgGain / avgLoss));
-        const r = Math.round(val * 100) / 100;
-        data.push({time: b.t, value: r});
-        map.set(b.t, r);
-        last = r;
-      }else{
-        avgGain = (avgGain * (n - 1) + gain) / n;
-        avgLoss = (avgLoss * (n - 1) + loss) / n;
-        const val = avgLoss === 0 ? 100 : (100 - 100 / (1 + avgGain / avgLoss));
-        const r = Math.round(val * 100) / 100;
-        data.push({time: b.t, value: r});
-        map.set(b.t, r);
-        last = r;
-      }
-    }
-    return {data, map, last};
+  function fmtGex(v){
+    if (v === null || v === undefined || !isFinite(v)) return '--';
+    const a = Math.abs(v), sg = v > 0 ? '+' : (v < 0 ? '-' : '');
+    if (a >= 1e9) return sg + (a/1e9).toFixed(a>=1e10?1:2) + 'B';
+    if (a >= 1e6) return sg + (a/1e6).toFixed(a>=1e8?0:(a>=1e7?1:2)) + 'M';
+    if (a >= 1e3) return sg + (a/1e3).toFixed(0) + 'K';
+    return sg + a.toFixed(0);
   }
-
-  function calcSlowKd(bars, period, kSmooth, dSmooth){
-    const n = period || 9, ks = kSmooth || 3, ds = dSmooth || 3;
-    const kData = [], dData = [];
-    const map = new Map();
-    let last = null;
-    if(!bars.length) return {kData, dData, map, last};
-    const fastK = new Array(bars.length).fill(null);
-    for(let i = n - 1; i < bars.length; i++){
-      let hh = -Infinity, ll = Infinity;
-      for(let j = i - n + 1; j <= i; j++){
-        if(bars[j].h > hh) hh = bars[j].h;
-        if(bars[j].l < ll) ll = bars[j].l;
-      }
-      fastK[i] = (hh === ll) ? 50 : ((bars[i].c - ll) / (hh - ll) * 100);
-    }
-    const slowK = new Array(bars.length).fill(null);
-    for(let i = 0; i < bars.length; i++){
-      if(i < n - 1 + ks - 1) continue;
-      let sum = 0, ok = true;
-      for(let j = i - ks + 1; j <= i; j++){
-        if(fastK[j] == null){ ok = false; break; }
-        sum += fastK[j];
-      }
-      if(ok) slowK[i] = Math.round((sum / ks) * 100) / 100;
-    }
-    const slowD = new Array(bars.length).fill(null);
-    for(let i = 0; i < bars.length; i++){
-      if(slowK[i] == null || i < n - 1 + ks - 1 + ds - 1) continue;
-      let sum = 0, ok = true;
-      for(let j = i - ds + 1; j <= i; j++){
-        if(slowK[j] == null){ ok = false; break; }
-        sum += slowK[j];
-      }
-      if(ok) slowD[i] = Math.round((sum / ds) * 100) / 100;
-    }
-    for(let i = 0; i < bars.length; i++){
-      const t = bars[i].t;
-      if(slowK[i] != null) kData.push({time: t, value: slowK[i]});
-      else kData.push({time: t});
-      if(slowD[i] != null) dData.push({time: t, value: slowD[i]});
-      else dData.push({time: t});
-      if(slowK[i] != null || slowD[i] != null){
-        const entry = {k: slowK[i], d: slowD[i]};
-        map.set(t, entry);
-        last = entry;
-      }
-    }
-    return {kData, dData, map, last};
+  function fmtMoney(v){
+    if (v === null || v === undefined || !isFinite(v)) return '--';
+    const a = Math.abs(v), sg = v < 0 ? '-$' : '$';
+    if (a >= 1e9) return sg + (a/1e9).toFixed(2) + 'B';
+    if (a >= 1e6) return sg + (a/1e6).toFixed(2) + 'M';
+    if (a >= 1e3) return sg + (a/1e3).toFixed(1) + 'K';
+    return sg + a.toFixed(0);
   }
-
-  function applyTimeAxisVisibility(){
-    const hasSub = !!(state.showRsi || state.showKd);
-    if(chart) chart.timeScale().applyOptions({ visible: !hasSub });
-    if(rsiChart) rsiChart.timeScale().applyOptions({ visible: !state.showKd });
-    if(kdChart) kdChart.timeScale().applyOptions({ visible: true });
+  function fmtStrike(k){
+    if (k === null || k === undefined || !isFinite(k)) return '--';
+    return Math.abs(k - Math.round(k)) < 0.01 ? String(Math.round(k)) : Number(k).toFixed(1);
   }
-
-  function syncLogicalRange(src, range){
-    if(syncingRange || !range) return;
-    syncingRange = true;
+  function fmtET(ts){
     try{
-      for(const c of [chart, rsiChart, kdChart]){
-        if(c && c !== src){
-          try{ c.timeScale().setVisibleLogicalRange(range); }catch(e){}
-        }
-      }
-    }finally{
-      syncingRange = false;
-    }
-    updateEdgePills();
+      return new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ts*1000));
+    }catch(e){return '';}
   }
-
-  function syncCrosshair(src, param){
-    if(syncingCrosshair) return;
-    syncingCrosshair = true;
+  function fmtBJ(ts){
     try{
-      const t = (param && param.time != null) ? param.time : null;
-      renderHud(t != null ? (barMap.get(t) || null) : null);
-      renderIndHud(t);
-      const targets = [
-        {c: chart, ser: candleSer, getVal: tm => { const b = barMap.get(tm); return b ? b.c : null; }},
-        {c: rsiChart, ser: rsiSer, getVal: tm => { const v = rsiMap.get(tm); return v != null ? v : null; }},
-        {c: kdChart, ser: kdKSer, getVal: tm => { const v = kdMap.get(tm); return v && v.k != null ? v.k : null; }},
-      ];
-      for(const tg of targets){
-        if(!tg.c || !tg.ser || tg.c === src) continue;
-        if(t == null){
-          try{ tg.c.clearCrosshairPosition(); }catch(e){}
-        }else{
-          const val = tg.getVal(t);
-          if(val != null){
-            try{ tg.c.setCrosshairPosition(val, t, tg.ser); }catch(e){}
-          }else{
-            try{ tg.c.clearCrosshairPosition(); }catch(e){}
-          }
-        }
-      }
-    }finally{
-      syncingCrosshair = false;
-    }
+      return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ts*1000));
+    }catch(e){return '';}
+  }
+  function shortDate(iso){
+    if (!iso || iso.length < 10) return iso || '';
+    return iso.slice(5,7) + '/' + iso.slice(8,10);
   }
 
-  function baseChartOpts(showTime){
-    return {
-      layout: { background:{type:'solid', color:'#ffffff'}, textColor:'#4b5563', fontFamily:'var(--mono)', fontSize:11 },
-      grid: { vertLines:{color:'#f1f5f9'}, horzLines:{color:'#f1f5f9'} },
-      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-      rightPriceScale: { borderColor:'#e5e7eb', minimumWidth:68 },
-      timeScale: { borderColor:'#e5e7eb', timeVisible:true, secondsVisible:false, visible: !!showTime },
-      localization: {
-        timeFormatter: ts => {
-          const d = new Date(ts * 1000);
-          return d.toLocaleString('en-US', {timeZone:'America/New_York', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false});
-        }
-      }
-    };
+  function syncUrl(){
+    const u = new URL(location.href);
+    u.searchParams.set('symbol', state.sym);
+    u.searchParams.set('tf', state.tf);
+    history.replaceState(null, '', u.pathname + '?' + u.searchParams.toString());
   }
 
-  function initChart(){
-    const el = $('klineWrap');
-    if(chart || !window.LightweightCharts) return;
-    const hasSub = !!(state.showRsi || state.showKd);
-    const kOpts = baseChartOpts(!hasSub);
-    kOpts.rightPriceScale.scaleMargins = {top:0.08, bottom:0.22};
-    chart = LightweightCharts.createChart(el, kOpts);
-    candleSer = chart.addCandlestickSeries({
-      upColor:'#16a34a', downColor:'#dc2626', borderUpColor:'#16a34a', borderDownColor:'#dc2626',
-      wickUpColor:'#16a34a', wickDownColor:'#dc2626',
-      autoscaleInfoProvider: original => {
-        const res = original();
-        if(!res || !res.priceRange) return res;
-        if(!state.showLevels || !state.fitLevels || !activeLevelItems.length) return res;
-        let minP = res.priceRange.minValue;
-        let maxP = res.priceRange.maxValue;
-        const lv = (state.data && state.data.levels) || {};
-        const refSpot = (lv.spot != null && !isNaN(lv.spot)) ? Number(lv.spot) : ((minP + maxP) / 2);
-        const band = refSpot * 0.045;
-        for(const it of activeLevelItems){
-          if(Math.abs(it.price - refSpot) <= band){
-            if(it.price < minP) minP = it.price;
-            if(it.price > maxP) maxP = it.price;
-          }
-        }
-        const pad = Math.max((maxP - minP) * 0.04, refSpot * 0.0005);
-        return {
-          priceRange: { minValue: minP - pad, maxValue: maxP + pad },
-          margins: res.margins,
-        };
-      },
-    });
-    volSer = chart.addHistogramSeries({
-      priceFormat:{type:'volume'}, priceScaleId:'vol',
-    });
-    chart.priceScale('vol').applyOptions({ scaleMargins:{top:0.80, bottom:0.0} });
-    ma5Ser = chart.addLineSeries({color:'#f59e0b', lineWidth:1.3, priceLineVisible:false, lastValueVisible:false});
-    ma10Ser = chart.addLineSeries({color:'#3b82f6', lineWidth:1.3, priceLineVisible:false, lastValueVisible:false});
-    ma20Ser = chart.addLineSeries({color:'#8b5cf6', lineWidth:1.3, priceLineVisible:false, lastValueVisible:false});
-
-    // RSI(14) subchart
-    const rsiOpts = baseChartOpts(!state.showKd);
-    rsiOpts.rightPriceScale.scaleMargins = {top:0.10, bottom:0.10};
-    rsiChart = LightweightCharts.createChart($('rsiWrap'), rsiOpts);
-    rsiSer = rsiChart.addLineSeries({
-      color:'#7c3aed', lineWidth:1.5, priceLineVisible:false, lastValueVisible:true,
-      autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
-    });
-    rsiSer.createPriceLine({ price: 70, color: '#dc2626', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '' });
-    rsiSer.createPriceLine({ price: 30, color: '#16a34a', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '' });
-
-    // SlowKD(9,3,3) subchart
-    const kdOpts = baseChartOpts(true);
-    kdOpts.rightPriceScale.scaleMargins = {top:0.10, bottom:0.10};
-    kdChart = LightweightCharts.createChart($('kdWrap'), kdOpts);
-    kdKSer = kdChart.addLineSeries({
-      color:'#2563eb', lineWidth:1.5, priceLineVisible:false, lastValueVisible:true,
-      autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
-    });
-    kdDSer = kdChart.addLineSeries({
-      color:'#f59e0b', lineWidth:1.4, priceLineVisible:false, lastValueVisible:false,
-      autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
-    });
-    kdKSer.createPriceLine({ price: 80, color: '#dc2626', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '' });
-    kdKSer.createPriceLine({ price: 20, color: '#16a34a', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: '' });
-
-    // Sync time scale & crosshair across all 3 charts
-    chart.timeScale().subscribeVisibleLogicalRangeChange(r => syncLogicalRange(chart, r));
-    rsiChart.timeScale().subscribeVisibleLogicalRangeChange(r => syncLogicalRange(rsiChart, r));
-    kdChart.timeScale().subscribeVisibleLogicalRangeChange(r => syncLogicalRange(kdChart, r));
-
-    chart.subscribeCrosshairMove(p => syncCrosshair(chart, p));
-    rsiChart.subscribeCrosshairMove(p => syncCrosshair(rsiChart, p));
-    kdChart.subscribeCrosshairMove(p => syncCrosshair(kdChart, p));
-
-    // Update edge pills on manual Y-axis zoom/drag
-    ['wheel','mouseup','touchend'].forEach(ev => {
-      el.addEventListener(ev, () => requestAnimationFrame(updateEdgePills), {passive:true});
-    });
-
-    window.addEventListener('resize', () => { resizeChart(); drawGex(); });
+  function syncControls(){
+    document.querySelectorAll('.sym-btn').forEach(b => b.classList.toggle('active', b.dataset.sym === state.sym));
+    document.querySelectorAll('[data-tf]').forEach(b => b.classList.toggle('active', b.dataset.tf === state.tf));
+    $('togDots').classList.toggle('active', state.showDots);
+    $('togLvls').classList.toggle('active', state.showLvls);
+    $('togMA').classList.toggle('active', state.showMA);
+    $('tabMain').classList.toggle('active', state.tab === 'main');
+    $('tabExt').classList.toggle('active', state.tab === 'ext');
+    $('viewMain').classList.toggle('hidden', state.tab !== 'main');
+    $('viewExt').classList.toggle('hidden', state.tab !== 'ext');
+    $('indToggles').classList.toggle('hidden', state.tab !== 'main');
   }
 
-  function resizeChart(){
-    if(chart){
-      const r = $('klineWrap').getBoundingClientRect();
-      if(r.width > 20 && r.height > 20) chart.resize(Math.floor(r.width), Math.floor(r.height));
-    }
-    if(rsiChart && state.showRsi){
-      const r = $('rsiWrap').getBoundingClientRect();
-      if(r.width > 20 && r.height > 16) rsiChart.resize(Math.floor(r.width), Math.floor(r.height));
-    }
-    if(kdChart && state.showKd){
-      const r = $('kdWrap').getBoundingClientRect();
-      if(r.width > 20 && r.height > 16) kdChart.resize(Math.floor(r.width), Math.floor(r.height));
-    }
-    requestAnimationFrame(updateEdgePills);
-  }
-
-  function updateEdgePills(){
-    const topEl = $('edgeTop'), botEl = $('edgeBot');
-    if(!topEl || !botEl) return;
-    if(!chart || !candleSer || !state.showLevels || !activeLevelItems.length){
-      topEl.classList.remove('show'); topEl.innerHTML = '';
-      botEl.classList.remove('show'); botEl.innerHTML = '';
-      return;
-    }
-    const wrap = $('klineWrap');
-    const h = wrap.clientHeight;
-    if(h < 40) return;
-    const hasSub = !!(state.showRsi || state.showKd);
-    const botEdgeY = hasSub ? (h - 6) : (h - 28);
-    const topPx = candleSer.coordinateToPrice(6);
-    const botPx = candleSer.coordinateToPrice(botEdgeY);
-    const lv = (state.data && state.data.levels) || {};
-    const spot = (lv.spot != null && !isNaN(lv.spot)) ? Number(lv.spot) : null;
-
-    const above = [], below = [];
-    for(const it of activeLevelItems){
-      const y = candleSer.priceToCoordinate(it.price);
-      if((y != null && y < 6) || (y == null && topPx != null && it.price > topPx)){
-        above.push(it);
-      }else if((y != null && y > botEdgeY) || (y == null && botPx != null && it.price < botPx)){
-        below.push(it);
-      }
-    }
-
-    const buildHtml = (arr, arrow) => {
-      if(!arr.length) return '';
-      // Merge identical prices
-      const grouped = [];
-      for(const it of arr){
-        const prev = grouped.find(g => Math.abs(g.price - it.price) < 0.01);
-        if(prev){ prev.labels.push(it.label); }
-        else grouped.push({price: it.price, color: it.color, labels: [it.label]});
-      }
-      return grouped.map(g => {
-        const pct = (spot && spot > 0) ? (' (' + fmtPct((g.price - spot) / spot * 100) + ')') : '';
-        return '<span class="edge-pill" style="color:' + g.color + ';border-color:' + g.color + '44">' +
-          arrow + ' ' + g.labels.join('/') + ' ' + fmtPx(g.price, 1) + pct + '</span>';
-      }).join('');
-    };
-
-    above.sort((a, b) => a.price - b.price);
-    below.sort((a, b) => b.price - a.price);
-
-    const tHtml = buildHtml(above, '↑');
-    const bHtml = buildHtml(below, '↓');
-    topEl.innerHTML = tHtml; topEl.classList.toggle('show', !!tHtml);
-    botEl.innerHTML = bHtml; botEl.classList.toggle('show', !!bHtml);
-  }
-
-  function renderHud(bar){
-    const bars = (state.data && state.data.kline && state.data.kline.bars) || [];
-    const b = bar || bars[bars.length - 1];
-    if(!b){ $('ohlcHud').textContent = '暂无 K 线数据'; return; }
-    const chg = b.o ? ((b.c - b.o) / b.o * 100) : 0;
-    const cCls = clsChg(chg);
-    $('ohlcHud').innerHTML =
-      '<span>O <b>' + fmtPx(b.o) + '</b></span>' +
-      '<span>H <b>' + fmtPx(b.h) + '</b></span>' +
-      '<span>L <b>' + fmtPx(b.l) + '</b></span>' +
-      '<span>C <b class="' + cCls + '">' + fmtPx(b.c) + '</b></span>' +
-      '<span class="' + cCls + '">' + fmtPct(chg) + '</span>' +
-      (b.ma5 != null ? '<span class="ma5">MA5 ' + fmtPx(b.ma5) + '</span>' : '') +
-      (b.ma10 != null ? '<span class="ma10">MA10 ' + fmtPx(b.ma10) + '</span>' : '') +
-      (b.ma20 != null ? '<span class="ma20">MA20 ' + fmtPx(b.ma20) + '</span>' : '');
-  }
-
-  function renderIndHud(time){
-    const rv = (time != null && rsiMap.has(time)) ? rsiMap.get(time) : lastRsiVal;
-    const rColor = rv == null ? 'var(--ink)' : (rv >= 70 ? '#dc2626' : (rv <= 30 ? '#16a34a' : '#7c3aed'));
-    $('rsiHud').innerHTML =
-      '<span>RSI(14)</span>' +
-      '<b style="color:' + rColor + '">' + (rv != null ? rv.toFixed(1) : '--') + '</b>' +
-      '<span style="color:var(--dim)">30 / 70 虚线</span>';
-
-    const kv = (time != null && kdMap.has(time)) ? kdMap.get(time) : lastKdVal;
-    $('kdHud').innerHTML =
-      '<span>SlowKD(9,3,3)</span>' +
-      '<span style="color:#2563eb">K <b>' + (kv && kv.k != null ? kv.k.toFixed(1) : '--') + '</b></span>' +
-      '<span style="color:#f59e0b">D <b>' + (kv && kv.d != null ? kv.d.toFixed(1) : '--') + '</b></span>' +
-      '<span style="color:var(--dim)">20 / 80 虚线</span>';
-  }
-
-  function renderKline(d){
-    initChart();
-    const kl = d.kline || {};
-    $('klineSrc').textContent = kl.source || '--';
-    const bars = kl.bars || [];
-    barMap.clear();
-    if(!chart || !bars.length){
-      activeLevelItems = [];
-      rsiMap.clear(); kdMap.clear(); lastRsiVal = null; lastKdVal = null;
-      renderHud(null); renderIndHud(null); updateEdgePills();
-      return;
-    }
-
-    const lv = d.levels || {};
-    activeLevelItems = [];
-    for(const sp of KEY_LEVEL_SPECS){
-      const val = lv[sp.k];
-      if(val != null && !isNaN(val)){
-        activeLevelItems.push({k: sp.k, label: sp.label, color: sp.color, lw: sp.lw, dashed: sp.dashed, price: Number(val)});
-      }
-    }
-
-    const cData = [], vData = [], m5 = [], m10 = [], m20 = [];
-    for(const b of bars){
-      barMap.set(b.t, b);
-      cData.push({time:b.t, open:b.o, high:b.h, low:b.l, close:b.c});
-      vData.push({time:b.t, value:b.v || 0, color: b.c >= b.o ? 'rgba(22,163,74,.38)' : 'rgba(220,38,38,.38)'});
-      if(b.ma5 != null) m5.push({time:b.t, value:b.ma5});
-      if(b.ma10 != null) m10.push({time:b.t, value:b.ma10});
-      if(b.ma20 != null) m20.push({time:b.t, value:b.ma20});
-    }
-    candleSer.setData(cData);
-    volSer.setData(state.panels.volsub ? vData : []);
-    chart.priceScale('right').applyOptions({
-      autoScale: true,
-      scaleMargins: {top:0.08, bottom: state.panels.volsub ? 0.22 : 0.06},
-    });
-    ma5Ser.setData(state.showMA ? m5 : []);
-    ma10Ser.setData(state.showMA ? m10 : []);
-    ma20Ser.setData(state.showMA ? m20 : []);
-
-    // Compute and render RSI(14) & SlowKD(9,3,3)
-    const rsiRes = calcRsi(bars, 14);
-    rsiMap = rsiRes.map; lastRsiVal = rsiRes.last;
-    if(rsiSer) rsiSer.setData(rsiRes.data);
-
-    const kdRes = calcSlowKd(bars, 9, 3, 3);
-    kdMap = kdRes.map; lastKdVal = kdRes.last;
-    if(kdKSer) kdKSer.setData(kdRes.kData);
-    if(kdDSer) kdDSer.setData(kdRes.dData);
-
-    // Clear old horizontal level lines
-    for(const pl of priceLines){ try{ candleSer.removePriceLine(pl); }catch(e){} }
-    priceLines = [];
-
-    const leg = [];
-    if(state.showLevels){
-      // Merge identical-price lines so right-axis labels don't overlap each other
-      const merged = [];
-      for(const it of activeLevelItems){
-        leg.push('<span class="leg-item" style="color:' + it.color + '"><span class="leg-dash"></span>' + it.label + ' ' + fmtPx(it.price, 1) + '</span>');
-        const hit = merged.find(m => Math.abs(m.price - it.price) < 0.01);
-        if(hit){
-          hit.labels.push(it.label);
-        }else{
-          merged.push({price: it.price, color: it.color, lw: it.lw, dashed: it.dashed, labels: [it.label]});
-        }
-      }
-      for(const m of merged){
-        const pl = candleSer.createPriceLine({
-          price: m.price,
-          color: m.color,
-          lineWidth: m.lw,
-          lineStyle: m.dashed ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Dotted,
-          axisLabelVisible: true,
-          title: m.labels.join('/'),
-        });
-        priceLines.push(pl);
-      }
-    }
-    $('levelLegend').innerHTML = leg.length ? leg.join('') : '<span style="color:var(--dim)">暂无期权关键位叠加</span>';
-    applyTimeAxisVisibility();
-    chart.timeScale().fitContent();
-    const vr = chart.timeScale().getVisibleLogicalRange();
-    if(vr) syncLogicalRange(chart, vr);
-    resizeChart();
-    renderHud(null);
-    renderIndHud(null);
-    setTimeout(updateEdgePills, 80);
-  }
-
-  // Unusual Options Flow
-  function renderFlow(d){
-    const fl = d.unusual_flow || {};
-    const opt = d.options || {};
-    $('flowBasis').textContent = fl.basis === 'volume' ? '实时期权链' : (fl.basis === 'open_interest' ? '盘外OI' : '不可用');
-    $('flowSummary').innerHTML =
-      '<span><b>' + fmtInt(fl.n_contracts) + '</b> 合约</span>' +
-      '<span class="up">看涨 <b>' + fmtInt(fl.total_call_vol) + '</b></span>' +
-      '<span class="dn">看跌 <b>' + fmtInt(fl.total_put_vol) + '</b></span>' +
-      '<span>P/C <b>' + (fl.pc_vol_ratio != null ? fl.pc_vol_ratio.toFixed(2) : '--') + '</b></span>';
-
-    const rows = (fl.rows || []).slice();
-    if(!rows.length){
-      $('flowList').innerHTML = '<div class="empty">' + (opt.error || '暂无期权成交数据') + '</div>';
-      return;
-    }
-    if(state.flowSort === 'vol_oi'){
-      rows.sort((a,b) => (b.vol_oi || 0) - (a.vol_oi || 0) || (b.volume || 0) - (a.volume || 0));
-    }else if(state.flowSort === 'notional'){
-      rows.sort((a,b) => (b.notional || 0) - (a.notional || 0));
-    }else{
-      rows.sort((a,b) => (b.volume || 0) - (a.volume || 0) || (b.oi || 0) - (a.oi || 0));
-    }
-
-    const html = rows.slice(0, 35).map(r => {
-      const isC = r.cp === 'C';
-      const hot = (r.vol_oi != null && r.vol_oi >= 2.0);
-      const valMain = fl.basis === 'volume' ? fmtInt(r.volume) : fmtInt(r.oi);
-      return '<div class="flow-row">' +
-        '<div class="flow-meta"><div>' + (r.expiry ? r.expiry.slice(5) : '--') + '</div><div>' + (r.dte != null ? r.dte + 'd' : '') + '</div></div>' +
-        '<div class="flow-main">' +
-          '<div class="flow-top"><span class="cp-tag ' + (isC ? 'cp-c' : 'cp-p') + '">' + r.cp + '</span>' +
-            '<span>' + fmtPx(r.strike, 1) + '</span>' +
-            '<span style="font-weight:500;color:var(--muted);font-family:var(--mono);font-size:11px">@ ' + fmtPx(r.last) + '</span>' +
-          '</div>' +
-          '<div class="flow-sub"><span>OI ' + fmtInt(r.oi) + '</span><span>名义 ' + fmtMoney(r.notional) + '</span>' +
-            (r.iv ? '<span>IV ' + (r.iv*100).toFixed(1) + '%</span>' : '') +
-          '</div>' +
-        '</div>' +
-        '<div class="flow-rhs">' +
-          '<div class="flow-vol ' + (isC ? 'up' : 'dn') + '">' + valMain + '</div>' +
-          '<div class="flow-ratio ' + (hot ? 'hot' : '') + '">' + (r.vol_oi != null ? 'V/OI ' + r.vol_oi.toFixed(1) + 'x' : (fl.basis === 'open_interest' ? 'OI' : '--')) + '</div>' +
-        '</div>' +
-      '</div>';
-    }).join('');
-    $('flowList').innerHTML = html;
-  }
-
-  // GEX Heatmap Canvas
-  let gexLayout = [];
-  function drawGex(){
-    const canvas = $('gexCanvas');
-    const wrap = $('gexWrap');
-    if(!canvas || !wrap || !state.data) return;
-    const rect = wrap.getBoundingClientRect();
-    if(rect.width < 40 || rect.height < 40) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.floor(rect.width * dpr);
-    canvas.height = Math.floor(rect.height * dpr);
+  function setupCanvas(canvas){
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(300, Math.floor(rect.width));
+    const h = Math.max(90, Math.floor(rect.height));
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
     const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-    const W = rect.width, H = rect.height;
-    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return {ctx, w, h};
+  }
 
-    const hm = state.data.gex_heatmap || {};
-    const bars = (hm.bars || []).slice().reverse(); // high strike on top, low on bottom
-    const lv = state.data.levels || {};
-    $('gexExp').textContent = (state.data.options && state.data.options.expiry) ? state.data.options.expiry.slice(5) : '--';
+  function computeLayout(w){
+    const compact = w < 620;
+    const padL = compact ? 6 : 10;
+    const padT = 24;
+    const padB = 26;
+    const colPrice = compact ? 74 : 104;
+    const col0dte  = compact ? 54 : 68;
+    const colStrike= compact ? 42 : 52;
+    const colBars  = compact ? 62 : 112;
+    const rightTotal = colBars + colStrike + col0dte + colPrice;
+    const plotW = Math.max(110, w - padL - rightTotal - 4);
+    const xBars   = padL + plotW + 4;
+    const xStrike = xBars + colBars;
+    const x0dte   = xStrike + colStrike;
+    const xPrice  = x0dte + col0dte;
+    return {compact, padL, padT, padB, plotW, xBars, colBars, xStrike, colStrike, x0dte, col0dte, xPrice, colPrice};
+  }
 
-    if(!bars.length){
-      ctx.fillStyle = '#9ca3af'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('暂无 GEX 热力图数据', W/2, H/2);
-      $('gexMinLbl').textContent = '--'; $('gexMaxLbl').textContent = '--';
-      gexLayout = [];
-      return;
+  function etDayAndMin(ts){
+    const d = new Date(ts*1000);
+    const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(d);
+    const m = {}; parts.forEach(p => m[p.type] = p.value);
+    const day = m.year + '-' + m.month + '-' + m.day;
+    const mins = (parseInt(m.hour,10)%24)*60 + parseInt(m.minute,10);
+    return {day, mins};
+  }
+  function filterVisibleBars(bars){
+    if (!bars || !bars.length) return [];
+    const rthBars = bars.filter(b => {
+      const {mins} = etDayAndMin(b.t);
+      return mins >= 9*60+30 && mins <= 16*60+5;
+    });
+    if (rthBars.length >= 8) {
+      const lastRthDay = etDayAndMin(rthBars[rthBars.length - 1].t).day;
+      const dayRth = rthBars.filter(b => etDayAndMin(b.t).day === lastRthDay);
+      if (dayRth.length >= 8) return dayRth;
     }
+    const lastDay = etDayAndMin(bars[bars.length - 1].t).day;
+    const sameDay = bars.filter(b => etDayAndMin(b.t).day === lastDay);
+    if (sameDay.length >= 8) return sameDay;
+    return bars.slice(-84);
+  }
 
-    const key = state.gexMode;
-    const maxAbs = Math.max(...bars.map(b => Math.abs(b[key] || 0)), 1);
-    $('gexMinLbl').textContent = '-' + fmtMoney(maxAbs);
-    $('gexMaxLbl').textContent = '+' + fmtMoney(maxAbs);
+  function renderMainChart(){
+    const d = state.data;
+    if (!d) return;
+    const qc = d.quant_chart || {};
+    const bars = filterVisibleBars((d.kline || {}).bars || []);
+    const strikes = qc.strikes || [];
+    const tags = qc.tags || {};
+    const dots = qc.dots || [];
 
-    const padL = 52, padR = 14, padT = 8, padB = 8;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
-    const rowH = plotH / bars.length;
-    const midX = padL + plotW * 0.5;
+    const {ctx, w, h} = setupCanvas($('mainCanvas'));
+    const L = computeLayout(w);
+    const plotH = h - L.padT - L.padB;
 
-    // Zero vertical axis
-    ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(midX, padT); ctx.lineTo(midX, H - padB); ctx.stroke();
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
 
-    gexLayout = [];
-    const labelEvery = Math.max(1, Math.ceil(bars.length / 18));
+    // Column header band
+    ctx.fillStyle = '#f2f9fd';
+    ctx.fillRect(0, 0, w, L.padT);
+    ctx.strokeStyle = '#dceef6';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, L.padT + 0.5);
+    ctx.lineTo(w, L.padT + 0.5);
+    ctx.stroke();
 
-    bars.forEach((b, i) => {
-      const y = padT + i * rowH;
-      const val = b[key] || 0;
-      const frac = Math.min(1, Math.abs(val) / maxAbs);
-      const bw = frac * (plotW * 0.46);
-      const bh = Math.max(3, rowH * 0.68);
-      const by = y + (rowH - bh) / 2;
-
-      // Subtle background row tint
-      ctx.fillStyle = val >= 0 ? 'rgba(22,163,74,0.06)' : 'rgba(220,38,38,0.06)';
-      ctx.fillRect(padL, by, plotW, bh);
-
-      // Diverging bar
-      ctx.fillStyle = val >= 0 ? 'rgba(22,163,74,0.72)' : 'rgba(220,38,38,0.72)';
-      if(val >= 0){
-        ctx.fillRect(midX, by, Math.max(1.5, bw), bh);
-      }else{
-        ctx.fillRect(midX - Math.max(1.5, bw), by, Math.max(1.5, bw), bh);
-      }
-
-      // Left strike label
-      if(i % labelEvery === 0 || i === bars.length - 1){
-        ctx.fillStyle = '#6b7280'; ctx.font = '10px var(--mono), monospace'; ctx.textAlign = 'right';
-        ctx.fillText(fmtPx(b.k, b.k >= 1000 ? 0 : 1), padL - 6, y + rowH/2 + 3.5);
-      }
-      gexLayout.push({y, h:rowH, bar:b});
+    // Vertical dividers between right columns
+    [L.xBars, L.xStrike, L.x0dte, L.xPrice].forEach(x => {
+      ctx.beginPath();
+      ctx.moveTo(Math.floor(x) + 0.5, 0);
+      ctx.lineTo(Math.floor(x) + 0.5, h);
+      ctx.stroke();
     });
 
-    // Helper: y coordinate for a price value (clamp out-of-range with edge indicator)
-    const kTop = bars[0].k, kBot = bars[bars.length - 1].k;
-    const locatePrice = px => {
-      if(px == null || isNaN(px) || kTop === kBot) return null;
-      const frac = (kTop - px) / (kTop - kBot);
-      const edge = frac < 0 ? 'top' : (frac > 1 ? 'bot' : null);
-      const y = padT + Math.max(0, Math.min(1, frac)) * plotH;
-      return {y, edge};
-    };
+    // Column Headers
+    const nExp = (qc.expiries_used || []).length;
+    const expHdr = nExp > 1 ? ('GEX(近' + nExp + '到期)') : (nExp === 1 ? 'GEX(单到期)' : '净GEX');
+    const zeroHdr = qc.expiry_0dte ? ('0DTE ' + shortDate(qc.expiry_0dte)) : '0DTE';
+    ctx.fillStyle = '#3e627c';
+    ctx.font = (L.compact ? '700 9.5px ' : '700 10.5px ') + 'var(--sans)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(L.compact ? ('GEX('+(nExp||'-')+')') : expHdr, L.xBars + L.colBars/2, L.padT/2);
+    ctx.fillText('行权价', L.xStrike + L.colStrike/2, L.padT/2);
+    ctx.fillText(L.compact ? '0DTE' : zeroHdr, L.x0dte + L.col0dte/2, L.padT/2);
+    ctx.fillText('价格', L.xPrice + L.colPrice/2, L.padT/2);
 
-    // All 8 key levels with duplicate-strike merging & collision avoidance
-    const rawSpecs = [
-      {px: lv.spot,       label:'现价',     dec:2, stroke:'#111827', bg:'#ffffff', fg:'#111827', side:'right', solid:true},
-      {px: lv.call_wall,  label:'看涨墙',   dec:1, stroke:'#16a34a', bg:'#dcfce7', fg:'#15803d', side:'left',  solid:false},
-      {px: lv.put_wall,   label:'看跌墙',   dec:1, stroke:'#dc2626', bg:'#fee2e2', fg:'#b91c1c', side:'left',  solid:false},
-      {px: lv.zero_gamma, label:'翻转位',   dec:1, stroke:'#2563eb', bg:'#dbeafe', fg:'#1d4ed8', side:'right', solid:false},
-      {px: lv.max_gamma,  label:'最大伽马', dec:1, stroke:'#d97706', bg:'#fef3c7', fg:'#b45309', side:'right', solid:false},
-      {px: lv.resist,     label:'GEX阻力',  dec:1, stroke:'#059669', bg:'#d1fae5', fg:'#047857', side:'left',  solid:false},
-      {px: lv.support,    label:'GEX支撑',  dec:1, stroke:'#e11d48', bg:'#ffe4e6', fg:'#be123c', side:'left',  solid:false},
-      {px: lv.max_pain,   label:'最大痛点', dec:1, stroke:'#7c3aed', bg:'#ede9fe', fg:'#6d28d9', side:'right', solid:false},
-    ];
-
-    // Merge items that land on the exact same strike
-    const mergedTags = [];
-    for(const sp of rawSpecs){
-      if(sp.px == null || isNaN(sp.px)) continue;
-      const num = Number(sp.px);
-      const loc = locatePrice(num);
-      if(!loc) continue;
-      const existing = mergedTags.find(m => Math.abs(m.px - num) < 0.01);
-      if(existing){
-        existing.labels.push(sp.label);
-      }else{
-        mergedTags.push({
-          px: num, dec: sp.dec, y: loc.y, edge: loc.edge,
-          labels: [sp.label], stroke: sp.stroke, bg: sp.bg, fg: sp.fg,
-          side: sp.side, solid: sp.solid,
-        });
+    // Spot & Price Range Calculation
+    const spot = tags.last || (bars.length ? bars[bars.length-1].c : null);
+    let pMin = Infinity, pMax = -Infinity;
+    bars.forEach(b => {
+      if (isFinite(b.l)) pMin = Math.min(pMin, b.l);
+      if (isFinite(b.h)) pMax = Math.max(pMax, b.h);
+    });
+    if (!isFinite(pMin) && spot) { pMin = spot * 0.99; pMax = spot * 1.01; }
+    // Include near key levels within 1.2% of spot so candles stay tall & crisp (far CW/PW shown as edge pills)
+    [tags.last, tags.zg, tags.max_vol].forEach(lv => {
+      if (lv && spot && Math.abs(lv - spot)/spot <= 0.015) {
+        pMin = Math.min(pMin, lv);
+        pMax = Math.max(pMax, lv);
       }
+    });
+    [tags.cw, tags.pw].forEach(lv => {
+      if (lv && spot && Math.abs(lv - spot)/spot <= 0.012) {
+        pMin = Math.min(pMin, lv);
+        pMax = Math.max(pMax, lv);
+      }
+    });
+    if (!isFinite(pMin) || !isFinite(pMax) || pMax <= pMin) {
+      pMin = (spot || 100) * 0.99;
+      pMax = (spot || 100) * 1.01;
+    }
+    const padP = (pMax - pMin) * 0.12;
+    pMin -= padP;
+    pMax += padP;
+
+    const yOf = p => L.padT + ((pMax - p) / (pMax - pMin)) * plotH;
+
+    // Time Axis mapping
+    let tMin, tMax;
+    if (bars.length >= 2) {
+      tMin = bars[0].t;
+      tMax = bars[bars.length - 1].t;
+      // Add slight right breathing room for the latest candle
+      const step = Math.max(60, (tMax - tMin) / Math.max(1, bars.length - 1));
+      tMin -= step * 0.5;
+      tMax += step * 1.5;
+    } else {
+      const now = Math.floor(Date.now()/1000);
+      tMin = now - 6.5*3600;
+      tMax = now;
+    }
+    const xOf = t => L.padL + ((t - tMin) / Math.max(1, tMax - tMin)) * L.plotW;
+
+    // Save geometry for synced lower panels & hover tooltip
+    state.geom = {L, w, h, plotH, pMin, pMax, tMin, tMax, yOf, xOf, bars, strikes};
+
+    // Subtle horizontal gridlines & price ticks
+    const tickCount = L.compact ? 6 : 8;
+    const rawStep = (pMax - pMin) / tickCount;
+    const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    const niceSteps = [1, 2, 2.5, 5, 10];
+    const pStep = (niceSteps.find(s => s * mag >= rawStep) || 10) * mag;
+    const firstTick = Math.ceil(pMin / pStep) * pStep;
+
+    ctx.font = (L.compact ? '10px ' : '10.5px ') + 'var(--mono)';
+    for (let p = firstTick; p <= pMax; p += pStep) {
+      const y = Math.round(yOf(p)) + 0.5;
+      if (y < L.padT + 8 || y > L.padT + plotH - 6) continue;
+      ctx.strokeStyle = '#edf6fb';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.padL, y);
+      ctx.lineTo(L.xBars, y);
+      ctx.stroke();
+
+      ctx.fillStyle = '#6b8aa0';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fmtNum(p, pStep < 1 ? 2 : (p >= 1000 ? 0 : 1)), L.xPrice + 5, y);
     }
 
-    // Draw horizontal guide lines first (behind pills)
-    for(const it of mergedTags){
+    // 1. Key Level Dashed Horizontal Lines across candle area
+    if (state.showLvls) {
+      const hLines = [
+        {val: tags.cw, color: '#16a34a', dash: [4,4]},
+        {val: tags.pw, color: '#dc2626', dash: [4,4]},
+        {val: tags.zg, color: '#d97706', dash: [3,3]},
+        {val: tags.last, color: '#0f2942', dash: [2,3]},
+      ];
+      hLines.forEach(hl => {
+        if (!hl.val || hl.val < pMin || hl.val > pMax) return;
+        const y = Math.round(yOf(hl.val)) + 0.5;
+        ctx.save();
+        ctx.strokeStyle = hl.color;
+        ctx.globalAlpha = 0.65;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash(hl.dash);
+        ctx.beginPath();
+        ctx.moveTo(L.padL, y);
+        ctx.lineTo(L.xPrice, y);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    // 2. GEX History Dots overlaid on candle area (green=+GEX, red=-GEX, radius by magnitude)
+    if (state.showDots && dots.length > 0) {
+      const maxDotGex = Math.max(...dots.map(d => Math.abs(d.gex || 0)), 1);
       ctx.save();
-      ctx.strokeStyle = it.stroke;
-      ctx.lineWidth = it.solid ? 1.5 : 1.1;
-      ctx.setLineDash(it.solid ? [] : [4, 3]);
       ctx.beginPath();
-      ctx.moveTo(padL, it.y);
-      ctx.lineTo(W - padR, it.y);
+      ctx.rect(L.padL, L.padT, L.plotW, plotH);
+      ctx.clip();
+      dots.forEach(pt => {
+        if (pt.t < tMin || pt.t > tMax || pt.k < pMin || pt.k > pMax) return;
+        const x = xOf(pt.t);
+        const y = yOf(pt.k);
+        const ratio = Math.min(1, Math.abs(pt.gex) / maxDotGex);
+        const r = 2.6 + Math.sqrt(ratio) * (L.compact ? 6.0 : 8.5);
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = pt.gex >= 0 ? 'rgba(22,163,74,0.42)' : 'rgba(220,38,38,0.42)';
+        ctx.fill();
+        ctx.strokeStyle = pt.gex >= 0 ? 'rgba(21,128,61,0.75)' : 'rgba(185,28,28,0.75)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      });
+      ctx.restore();
+    } else if (state.showDots && dots.length === 0) {
+      // Honest subtle note inside top-left of candle area
+      ctx.save();
+      const noteTxt = L.compact ? '盘中GEX圆点 22:30开盘记录（未记录留空）' : '盘中 GEX 圆点自美股开盘 (22:30 北京) 起每 5 分钟记录 · 未记录时段留空';
+      ctx.font = (L.compact ? '600 9.5px ' : '600 11px ') + 'var(--sans)';
+      const tw = ctx.measureText(noteTxt).width;
+      const bx = L.padL + 6, by = L.padT + 6;
+      ctx.fillStyle = 'rgba(230,245,251,0.88)';
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, Math.min(tw + 14, L.plotW - 12), 20, 6);
+      ctx.fill();
       ctx.stroke();
+      ctx.fillStyle = '#0369a1';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(noteTxt, bx + 7, by + 10, L.plotW - 24);
       ctx.restore();
     }
 
-    // Collision-avoidance relaxation per side
-    const th = 16, gap = 3, step = th + gap;
-    const placeColumn = (items, alignRight) => {
-      if(!items.length) return;
-      items.sort((a, b) => a.y - b.y);
-      for(const it of items){
-        it.ty = Math.max(padT, Math.min(H - padB - th, it.y - th / 2));
-      }
-      // Forward pass: push down overlaps
-      for(let i = 1; i < items.length; i++){
-        if(items[i].ty < items[i - 1].ty + step){
-          items[i].ty = items[i - 1].ty + step;
-        }
-      }
-      // Clamp bottom and backward pass: pull up if overflowing bottom
-      const maxTy = H - padB - th;
-      if(items[items.length - 1].ty > maxTy){
-        items[items.length - 1].ty = maxTy;
-        for(let i = items.length - 2; i >= 0; i--){
-          if(items[i].ty > items[i + 1].ty - step){
-            items[i].ty = items[i + 1].ty - step;
-          }
-        }
-      }
-      if(items[0].ty < padT) items[0].ty = padT;
-
+    // 3. Candlesticks
+    if (bars.length > 0) {
+      const barW = Math.max(2, Math.min(9, (L.plotW / Math.max(bars.length, 10)) * 0.66));
       ctx.save();
-      ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
-      for(const it of items){
-        const prefix = it.edge === 'top' ? '↑ ' : (it.edge === 'bot' ? '↓ ' : '');
-        const text = prefix + it.labels.join('/') + ' ' + fmtPx(it.px, it.dec);
-        const tw = Math.min(plotW * 0.48, ctx.measureText(text).width + 11);
-        const tx = alignRight ? (W - padR - tw - 2) : (padL + 4);
-        const pillMidY = it.ty + th / 2;
+      ctx.beginPath();
+      ctx.rect(L.padL, L.padT, L.plotW, plotH);
+      ctx.clip();
+      bars.forEach(b => {
+        const x = xOf(b.t);
+        const yO = yOf(b.o), yC = yOf(b.c), yH = yOf(b.h), yL = yOf(b.l);
+        const up = b.c >= b.o;
+        ctx.strokeStyle = up ? '#16a34a' : '#dc2626';
+        ctx.fillStyle = up ? '#16a34a' : '#dc2626';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, yH);
+        ctx.lineTo(x, yL);
+        ctx.stroke();
+        const top = Math.min(yO, yC);
+        const bh = Math.max(1.5, Math.abs(yC - yO));
+        ctx.fillRect(x - barW/2, top, barW, bh);
+      });
 
-        // Subtle leader connector if pill was nudged away from its exact line
-        if(Math.abs(pillMidY - it.y) > 2.5){
-          ctx.save();
-          ctx.strokeStyle = it.stroke;
-          ctx.globalAlpha = 0.65;
-          ctx.lineWidth = 1;
+      // Optional MA5 & MA20
+      if (state.showMA && bars.length >= 5) {
+        const drawMA = (n, color) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.3;
           ctx.beginPath();
-          if(alignRight){
-            ctx.moveTo(tx, pillMidY);
-            ctx.lineTo(tx - 6, it.y);
-          }else{
-            ctx.moveTo(tx + tw, pillMidY);
-            ctx.lineTo(tx + tw + 6, it.y);
+          let started = false;
+          for (let i = n - 1; i < bars.length; i++) {
+            let s = 0;
+            for (let j = i - n + 1; j <= i; j++) s += bars[j].c;
+            const x = xOf(bars[i].t), y = yOf(s / n);
+            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
           }
           ctx.stroke();
-          ctx.restore();
-        }
-
-        ctx.fillStyle = it.bg;
-        ctx.strokeStyle = it.stroke;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(tx, it.ty, tw, th, 8);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = it.fg;
-        ctx.textAlign = 'left';
-        ctx.fillText(text, tx + 5.5, it.ty + 11.5, tw - 11);
+        };
+        drawMA(5, '#0284c7');
+        if (bars.length >= 20) drawMA(20, '#7c3aed');
       }
       ctx.restore();
-    };
-
-    placeColumn(mergedTags.filter(m => m.side === 'left'), false);
-    placeColumn(mergedTags.filter(m => m.side === 'right'), true);
-  }
-
-  // GEX hover tooltip
-  $('gexCanvas').addEventListener('mousemove', e => {
-    const tip = $('gexTip');
-    const r = $('gexCanvas').getBoundingClientRect();
-    const my = e.clientY - r.top;
-    const hit = gexLayout.find(it => my >= it.y && my <= it.y + it.h);
-    if(!hit){ tip.style.display = 'none'; return; }
-    const b = hit.bar;
-    tip.innerHTML =
-      '<div><b>行权价 ' + fmtPx(b.k, 1) + '</b></div>' +
-      '<div>GEX(OI): ' + fmtGex(b.gex_oi) + '</div>' +
-      '<div>GEX(Vol): ' + fmtGex(b.gex_vol) + '</div>' +
-      '<div>DEX: ' + fmtGex(b.dex) + '</div>' +
-      '<div>OI: C ' + fmtInt(b.oi_c) + ' / P ' + fmtInt(b.oi_p) + '</div>' +
-      '<div>Vol: C ' + fmtInt(b.vol_c) + ' / P ' + fmtInt(b.vol_p) + '</div>';
-    tip.style.display = 'block';
-    const left = Math.min(r.width - 175, Math.max(8, e.clientX - r.left + 12));
-    const top = Math.min(r.height - 110, Math.max(8, my - 16));
-    tip.style.left = left + 'px'; tip.style.top = top + 'px';
-  });
-  $('gexCanvas').addEventListener('mouseleave', () => { $('gexTip').style.display = 'none'; });
-
-  // GEX Key Levels Panel
-  function renderLevels(d){
-    const lv = d.levels || {};
-    const opt = d.options || {};
-    const cs = opt.chain_source || '';
-    $('lvlSrc').textContent = cs === 'futu' ? (opt.source || '富途 SPXW 期权链 + 长桥现货')
-      : (cs === 'futu-stale' ? '富途 SPXW 数据已过期'
-      : (cs === 'futu-unavailable' ? '富途 SPXW 数据不可用'
-      : (cs === 'spy-proxy' ? 'SPY代理' : (opt.ok ? 'OPRA' : '--'))));
-    $('lvlSrc').title = opt.approx || '';
-    const spot = lv.spot;
-    const dist = v => (v != null && spot) ? (((v - spot) / spot * 100 >= 0 ? '+' : '') + ((v - spot)/spot*100).toFixed(2) + '% (' + (v-spot>=0?'+':'') + (v-spot).toFixed(2) + ')') : '--';
-
-    $('levelsBody').innerHTML =
-      '<div class="lvl-grid">' +
-        '<div class="lvl-box"><div class="lvl-k"><span>看涨墙 (Call Wall)</span><span class="up">OI ' + fmtInt(lv.call_wall_oi) + '</span></div><div class="lvl-v up">' + fmtPx(lv.call_wall, 1) + '</div><div class="lvl-d">距现价 ' + dist(lv.call_wall) + '</div></div>' +
-        '<div class="lvl-box"><div class="lvl-k"><span>看跌墙 (Put Wall)</span><span class="dn">OI ' + fmtInt(lv.put_wall_oi) + '</span></div><div class="lvl-v dn">' + fmtPx(lv.put_wall, 1) + '</div><div class="lvl-d">距现价 ' + dist(lv.put_wall) + '</div></div>' +
-        '<div class="lvl-box"><div class="lvl-k"><span>翻转位 (Zero Gamma)</span></div><div class="lvl-v" style="color:var(--blue)">' + fmtPx(lv.zero_gamma, 1) + '</div><div class="lvl-d">距现价 ' + dist(lv.zero_gamma) + '</div></div>' +
-        '<div class="lvl-box"><div class="lvl-k"><span>最大伽马 (Max Gamma)</span></div><div class="lvl-v" style="color:var(--amber)">' + fmtPx(lv.max_gamma, 1) + '</div><div class="lvl-d">距现价 ' + dist(lv.max_gamma) + '</div></div>' +
-      '</div>' +
-      '<table class="lvl-table">' +
-        '<tr><td>最大痛点 (Max Pain)</td><td>' + fmtPx(lv.max_pain, 1) + '</td></tr>' +
-        '<tr><td>GEX 支撑 / 阻力</td><td>' + fmtPx(lv.support, 1) + ' / ' + fmtPx(lv.resist, 1) + '</td></tr>' +
-        '<tr><td>净 GEX (OI)</td><td class="' + clsChg(lv.gex_oi_total) + '">' + fmtGex(lv.gex_oi_total) + '</td></tr>' +
-        '<tr><td>净 GEX (Vol)</td><td class="' + clsChg(lv.gex_vol_total) + '">' + fmtGex(lv.gex_vol_total) + '</td></tr>' +
-        '<tr><td>净 DEX</td><td class="' + clsChg(lv.dex_total) + '">' + fmtGex(lv.dex_total) + '</td></tr>' +
-        '<tr><td>1日隐含波动幅度 (1D EM)</td><td>' + (lv.em_1d != null ? '±' + fmtPx(lv.em_1d, 2) : '--') + '</td></tr>' +
-      '</table>';
-  }
-
-  // IV Radar Panel
-  function renderRadar(d){
-    const rd = d.iv_radar || {};
-    $('radarUpd').textContent = rd.updated_bj || '--';
-    const q = (state.radarFilter || '').trim().toUpperCase();
-    const filterFn = r => !q || r.symbol.toUpperCase().includes(q);
-    const idxRows = (rd.indices || []).filter(filterFn);
-    const stkRows = (rd.stocks || []).filter(filterFn);
-
-    const rowHtml = r => {
-      const ivStr = r.atm_iv != null ? (r.atm_iv * 100).toFixed(1) + '%' : '--';
-      const hvStr = r.hv20 != null ? (r.hv20 * 100).toFixed(1) + '%' : '--';
-      const rank = r.iv_rank;
-      const barHtml = rank != null
-        ? '<span class="bar-track"><span class="bar-fill" style="width:' + Math.min(100, Math.max(0, rank)) + '%;background:' + (rank >= 60 ? '#dc2626' : rank <= 30 ? '#16a34a' : '#3b82f6') + '"></span></span> <span style="font-size:10px;color:var(--muted)">' + rank.toFixed(0) + '%</span>'
-        : '<span style="color:var(--dim)">--</span>';
-      const trCls = (r.selectable ? 'clickable' : '') + (r.symbol === state.sym ? ' sel' : '');
-      return '<tr class="' + trCls + '" data-rsym="' + (r.selectable ? r.symbol : '') + '">' +
-        '<td><b>' + r.symbol + '</b></td>' +
-        '<td class="r">' + fmtPx(r.last) + '</td>' +
-        '<td class="r ' + clsChg(r.change_pct) + '">' + fmtPct(r.change_pct) + '</td>' +
-        '<td class="r">' + ivStr + '</td>' +
-        '<td class="r">' + hvStr + '</td>' +
-        '<td class="r">' + barHtml + '</td>' +
-      '</tr>';
-    };
-
-    let html = '';
-    if(idxRows.length){
-      html += '<tr class="grp"><td colspan="6">指数 (' + idxRows.length + ')</td></tr>' + idxRows.map(rowHtml).join('');
-    }
-    if(stkRows.length){
-      html += '<tr class="grp"><td colspan="6">跟踪标的 (' + stkRows.length + ')</td></tr>' + stkRows.map(rowHtml).join('');
-    }
-    $('radarBody').innerHTML = html || '<tr><td colspan="6" class="empty">无匹配标的</td></tr>';
-  }
-
-  // Mini SVG Sparkline helper
-  function sparkSvg(vals, color){
-    if(!vals || vals.length < 2) return '<svg class="kpi-spark"></svg>';
-    const mn = Math.min(...vals), mx = Math.max(...vals), span = (mx - mn) || 1;
-    const pts = vals.map((v, i) => {
-      const x = (i / (vals.length - 1)) * 100;
-      const y = 20 - ((v - mn) / span) * 16;
-      return x.toFixed(1) + ',' + y.toFixed(1);
-    }).join(' ');
-    return '<svg class="kpi-spark" viewBox="0 0 100 22" preserveAspectRatio="none">' +
-      '<polyline fill="none" stroke="' + color + '" stroke-width="1.6" points="' + pts + '"/>' +
-    '</svg>';
-  }
-
-  // Bottom-Right Volatility Cards + IV Smile
-  function renderVol(d){
-    const vol = d.volatility || {};
-    const vix = vol.vix || {};
-    const fl = d.unusual_flow || {};
-    const lv = d.levels || {};
-    const q = (d.quotes && d.quotes[state.sym]) || {};
-    $('volExp').textContent = vol.expiry ? vol.expiry.slice(5) : '--';
-
-    const vixCls = clsChg(vix.change_pct);
-    const atmStr = vol.atm_iv != null ? (vol.atm_iv * 100).toFixed(1) + '%' : '--';
-    const hvStr = vol.hv20 != null ? (vol.hv20 * 100).toFixed(1) + '%' : '--';
-    const spreadStr = vol.iv_hv_spread != null ? ((vol.iv_hv_spread >= 0 ? '+' : '') + (vol.iv_hv_spread * 100).toFixed(1) + '%') : '--';
-    const spotCls = clsChg(q.change_pct);
-    const ivSpark = (vol.intraday_iv || []).map(p => p.ivn || p.iv30).filter(Boolean);
-
-    $('kpiStrip').innerHTML =
-      '<div class="kpi">' +
-        '<div class="kpi-top"><span>VIX</span><span class="kpi-chg ' + vixCls + '">' + fmtPct(vix.change_pct) + '</span></div>' +
-        '<div class="kpi-val">' + fmtPx(vix.last) + '</div>' +
-        '<div class="kpi-sub">前收 ' + fmtPx(vix.prev_close) + (vix.pctl_52w != null ? ' · ' + vix.pctl_52w.toFixed(0) + '%位' : '') + '</div>' +
-        sparkSvg(vix.spark, vix.change_pct < 0 ? '#16a34a' : '#dc2626') +
-      '</div>' +
-      '<div class="kpi">' +
-        '<div class="kpi-top"><span>ATM IV</span><span class="kpi-chg flat">' + spreadStr + '</span></div>' +
-        '<div class="kpi-val">' + atmStr + '</div>' +
-        '<div class="kpi-sub">HV20 ' + hvStr + (vol.em_1d ? ' · ±' + fmtPx(vol.em_1d, 1) : '') + '</div>' +
-        sparkSvg(ivSpark, '#2563eb') +
-      '</div>' +
-      '<div class="kpi">' +
-        '<div class="kpi-top"><span>P/C 比</span><span class="kpi-chg flat">OI ' + (fl.pc_oi_ratio != null ? fl.pc_oi_ratio.toFixed(2) : '--') + '</span></div>' +
-        '<div class="kpi-val">' + (fl.pc_vol_ratio != null ? fl.pc_vol_ratio.toFixed(2) : '--') + '</div>' +
-        '<div class="kpi-sub">C ' + fmtInt(fl.total_call_vol) + ' / P ' + fmtInt(fl.total_put_vol) + '</div>' +
-        '<div style="height:22px;display:flex;align-items:center;gap:2px;margin-top:3px">' +
-          '<div style="height:6px;border-radius:3px;background:#16a34a;flex:' + Math.max(1, fl.total_call_vol || 1) + '"></div>' +
-          '<div style="height:6px;border-radius:3px;background:#dc2626;flex:' + Math.max(1, fl.total_put_vol || 1) + '"></div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="kpi">' +
-        '<div class="kpi-top"><span>现价</span><span class="kpi-chg ' + spotCls + '">' + fmtPct(q.change_pct) + '</span></div>' +
-        '<div class="kpi-val">' + fmtPx(q.last) + '</div>' +
-        '<div class="kpi-sub">前收 ' + fmtPx(q.prev_close) + '</div>' +
-        sparkSvg(vol.spot_spark, (q.change_pct || 0) >= 0 ? '#16a34a' : '#dc2626') +
-      '</div>';
-
-    // IV Smile SVG
-    const smile = vol.smile || [];
-    const svg = $('smileSvg');
-    if(smile.length < 2){
-      svg.innerHTML = '<text x="210" y="75" text-anchor="middle" fill="#9ca3af" font-size="12">暂无 IV 微笑数据</text>';
-      $('smileRange').textContent = '--';
-    }else{
-      const ks = smile.map(r => r.k);
-      const ivs = [];
-      for(const r of smile){
-        if(r.call) ivs.push(r.call * 100);
-        if(r.put) ivs.push(r.put * 100);
-      }
-      const minK = Math.min(...ks), maxK = Math.max(...ks), spanK = (maxK - minK) || 1;
-      const minI = Math.max(0, Math.min(...ivs) * 0.92), maxI = Math.max(...ivs) * 1.06, spanI = (maxI - minI) || 1;
-      const padL = 34, padR = 10, padT = 10, padB = 22, W = 420, H = 145;
-      const xOf = k => padL + ((k - minK) / spanK) * (W - padL - padR);
-      const yOf = iv => padT + (1 - ((iv - minI) / spanI)) * (H - padT - padB);
-
-      const cPts = smile.filter(r => r.call).map(r => xOf(r.k).toFixed(1) + ',' + yOf(r.call * 100).toFixed(1)).join(' ');
-      const pPts = smile.filter(r => r.put).map(r => xOf(r.k).toFixed(1) + ',' + yOf(r.put * 100).toFixed(1)).join(' ');
-
-      let grid = '';
-      for(let i = 0; i <= 3; i++){
-        const v = minI + (spanI * i / 3);
-        const y = yOf(v);
-        grid += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="#f1f5f9"/>' +
-          '<text x="' + (padL - 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" fill="#9ca3af" font-size="9" font-family="monospace">' + v.toFixed(0) + '%</text>';
-      }
-      const kTicks = [minK, (minK + maxK) / 2, maxK];
-      for(const kt of kTicks){
-        grid += '<text x="' + xOf(kt).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" fill="#9ca3af" font-size="9" font-family="monospace">' + fmtPx(kt, kt >= 1000 ? 0 : 1) + '</text>';
-      }
-      let spotLine = '';
-      if(lv.spot && lv.spot >= minK && lv.spot <= maxK){
-        const sx = xOf(lv.spot).toFixed(1);
-        spotLine = '<line x1="' + sx + '" y1="' + padT + '" x2="' + sx + '" y2="' + (H - padB) + '" stroke="#4b5563" stroke-dasharray="3,3" stroke-width="1"/>';
-      }
-      svg.innerHTML = grid + spotLine +
-        (cPts ? '<polyline fill="none" stroke="#16a34a" stroke-width="1.8" points="' + cPts + '"/>' : '') +
-        (pPts ? '<polyline fill="none" stroke="#dc2626" stroke-width="1.8" points="' + pPts + '"/>' : '');
-      $('smileRange').textContent = fmtPx(minK, 0) + ' – ' + fmtPx(maxK, 0);
     }
 
-    $('wallPills').innerHTML =
-      '<span class="wp wp-g">Call Wall ' + fmtPx(lv.call_wall, 1) + '</span>' +
-      '<span class="wp wp-r">Put Wall ' + fmtPx(lv.put_wall, 1) + '</span>' +
-      '<span class="wp wp-b">翻转位 ' + fmtPx(lv.zero_gamma, 1) + '</span>' +
-      '<span class="wp wp-a">最大伽马 ' + fmtPx(lv.max_gamma, 1) + '</span>';
-  }
-
-  // Top Bar Quotes & Expiry Select
-  function renderTopBar(d){
-    const qsMap = d.quotes || {};
-    document.querySelectorAll('.sym-btn').forEach(btn => {
-      const s = btn.dataset.sym;
-      const q = qsMap[s] || {};
-      btn.classList.toggle('active', s === state.sym);
-      btn.querySelector('.sp').textContent = fmtPx(q.last);
-      const sc = btn.querySelector('.sc');
-      sc.textContent = fmtPct(q.change_pct);
-      sc.className = 'sc ' + clsChg(q.change_pct);
-      btn.querySelector('.st').textContent = q.timestamp_et ? (q.timestamp_et + ' ET') : '';
+    // 4. Right-Side Aligned Columns: Multi-Expiry GEX Bars, Strike Column, 0DTE Heatmap Column
+    const visStrikes = strikes.filter(s => s.k >= pMin && s.k <= pMax).sort((a,b) => b.k - a.k);
+    // Select non-overlapping rows vertically (prioritize key strikes & ATM)
+    const minRowH = L.compact ? 17 : 18;
+    const keySet = new Set([tags.cw, tags.pw, tags.max_vol].filter(Boolean).map(v => Math.round(v*100)));
+    const drawnRows = [];
+    // Pass 1: priority strikes
+    visStrikes.forEach(s => {
+      const y = yOf(s.k);
+      if (y < L.padT + 9 || y > L.padT + plotH - 9) return;
+      if (keySet.has(Math.round(s.k*100))) {
+        if (!drawnRows.some(r => Math.abs(r.y - y) < minRowH)) drawnRows.push({s, y});
+      }
+    });
+    // Pass 2: remaining strikes in order
+    visStrikes.forEach(s => {
+      const y = yOf(s.k);
+      if (y < L.padT + 9 || y > L.padT + plotH - 9) return;
+      if (!drawnRows.some(r => Math.abs(r.y - y) < minRowH)) drawnRows.push({s, y});
     });
 
-    const ph = d.market_phase || {};
-    const pill = $('phasePill');
-    pill.className = 'pill' + (ph.is_active ? ' live' : '');
-    $('phaseTxt').textContent = ph.label || '--';
-    $('updBadge').textContent = (d.updated_bj || '').slice(11) || '--';
+    const maxMulti = Math.max(...drawnRows.map(r => Math.abs(r.s.gex_multi || 0)), qc.max_abs_multi || 1, 1);
+    const max0dte  = Math.max(...drawnRows.map(r => Math.abs(r.s.gex_0dte || 0)), qc.max_abs_0dte || 1, 1);
+    const textZoneW = L.compact ? 0 : 48;
+    const trackLeft = L.xBars + textZoneW + 2;
+    const trackRight = L.xStrike - 3;
+    const trackW = Math.max(20, trackRight - trackLeft);
+    const barZeroX = trackLeft + trackW * 0.44;
+    const maxBarPosW = Math.max(8, trackRight - barZeroX - 2);
+    const maxBarNegW = Math.max(8, barZeroX - trackLeft - 2);
 
-    // Expiry dropdown
-    const exps = (d.options && d.options.exps) || [];
-    const curExp = (d.options && d.options.expiry) || '';
-    const sel = $('expSel');
-    if(exps.length){
-      sel.style.display = '';
-      sel.innerHTML = exps.map(e => '<option value="' + e + '"' + (e === curExp ? ' selected' : '') + '>到期 ' + e.slice(5) + '</option>').join('');
-    }else{
-      sel.style.display = 'none';
+    // Zero line in GEX bar column
+    if (!L.compact) {
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(barZeroX) + 0.5, L.padT);
+      ctx.lineTo(Math.round(barZeroX) + 0.5, L.padT + plotH);
+      ctx.stroke();
     }
 
-    // Banner for SPX proxy or partial errors
-    const notes = [];
-    if(d.options && d.options.approx) notes.push(d.options.approx);
-    if(d.kline && d.kline.note) notes.push(d.kline.note);
-    if(d.errors && Object.keys(d.errors).length){
-      notes.push('部分子源降级: ' + Object.keys(d.errors).join(', '));
+    const rowH = Math.min(18, Math.max(12, drawnRows.length > 1 ? plotH / Math.max(drawnRows.length, 10) : 16));
+
+    drawnRows.forEach(({s, y}) => {
+      const gm = s.gex_multi || 0;
+      const g0 = s.gex_0dte;
+      const isAtm = spot && Math.abs(s.k - spot) <= (pStep * 0.4);
+
+      // (a) Multi-expiry GEX horizontal bar (dedicated non-overlapping track)
+      const ratio = Math.min(1, Math.abs(gm) / maxMulti);
+      const bh = Math.min(10, Math.max(5, rowH * 0.55));
+      if (!L.compact) {
+        if (gm >= 0) {
+          const bw = Math.max(2, ratio * maxBarPosW);
+          ctx.fillStyle = '#16a34a';
+          ctx.fillRect(barZeroX, y - bh/2, bw, bh);
+        } else {
+          const bw = Math.max(2, ratio * maxBarNegW);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(barZeroX - bw, y - bh/2, bw, bh);
+        }
+        ctx.fillStyle = gm >= 0 ? '#15803d' : '#b91c1c';
+        ctx.font = '600 10px var(--mono)';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fmtGex(gm), L.xBars + textZoneW - 2, y);
+      } else {
+        // Compact phone mode: soft heatmap fill + centered legible value (zero overlap)
+        const bgAlpha = 0.14 + ratio * 0.42;
+        ctx.fillStyle = gm >= 0
+          ? ('rgba(22,163,74,' + bgAlpha.toFixed(2) + ')')
+          : ('rgba(220,38,38,' + bgAlpha.toFixed(2) + ')');
+        ctx.fillRect(L.xBars + 2, y - rowH/2 + 1, L.colBars - 4, rowH - 2);
+        ctx.fillStyle = bgAlpha > 0.40 ? '#ffffff' : (gm >= 0 ? '#14532d' : '#7f1d1d');
+        ctx.font = '700 9px var(--mono)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fmtGex(gm), L.xBars + L.colBars/2, y);
+      }
+
+      // (b) Strike Column
+      if (isAtm) {
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(L.xStrike + 1, y - rowH/2, L.colStrike - 2, rowH);
+      }
+      ctx.fillStyle = isAtm ? '#0c4a6e' : '#1e3a5f';
+      ctx.font = (isAtm ? '800 ' : '600 ') + (L.compact ? '9.5px ' : '10.5px ') + 'var(--mono)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fmtStrike(s.k), L.xStrike + L.colStrike/2, y);
+
+      // (c) 0DTE Colored Cell Column
+      if (g0 !== null && g0 !== undefined) {
+        const r0 = Math.min(1, Math.abs(g0) / max0dte);
+        const alpha = 0.14 + r0 * 0.62;
+        ctx.fillStyle = g0 >= 0
+          ? ('rgba(22,163,74,' + alpha.toFixed(2) + ')')
+          : ('rgba(220,38,38,' + alpha.toFixed(2) + ')');
+        ctx.fillRect(L.x0dte + 2, y - rowH/2 + 1, L.col0dte - 4, rowH - 2);
+        ctx.fillStyle = alpha > 0.45 ? '#ffffff' : (g0 >= 0 ? '#14532d' : '#7f1d1d');
+        ctx.font = '700 ' + (L.compact ? '9px ' : '10px ') + 'var(--mono)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fmtGex(g0), L.x0dte + L.col0dte/2, y);
+      }
+    });
+
+    // 5. Right-Edge Price Axis Tags (merged when same strike, anti-collision guaranteed!)
+    const rawTags = [];
+    const addTag = (val, label, bg, fg='#ffffff') => {
+      if (val === null || val === undefined || !isFinite(val)) return;
+      const above = val > pMax;
+      const below = val < pMin;
+      const existing = rawTags.find(t => Math.abs(t.val - val) < 0.01 && t.kind !== 'last' && label !== '现价');
+      if (existing) {
+        existing.label += '+' + label;
+        return;
+      }
+      const prefix = above ? '↑' : (below ? '↓' : '');
+      const yPos = above ? (L.padT + 11) : (below ? (L.padT + plotH - 11) : yOf(val));
+      rawTags.push({val, label: prefix + label, bg, fg, kind: label === '现价' ? 'last' : 'lvl', y: yPos});
+    };
+    addTag(tags.cw, 'CW', '#15803d');
+    addTag(tags.max_vol, '最大成交', '#0284c7');
+    addTag(tags.pw, 'PW', '#dc2626');
+    addTag(tags.zg, 'ZG', '#b45309');
+    addTag(tags.last, '现价', '#0f2942');
+
+    // Greedy vertical anti-collision (min 20px center distance)
+    rawTags.sort((a,b) => a.y - b.y);
+    const pillH = 18;
+    const minGap = pillH + 2;
+    for (let i = 1; i < rawTags.length; i++) {
+      if (rawTags[i].y - rawTags[i-1].y < minGap) {
+        rawTags[i].y = rawTags[i-1].y + minGap;
+      }
     }
-    const ban = $('proxyBanner');
-    if(notes.length){
-      ban.textContent = 'ℹ ' + notes.join(' ｜ ');
-      ban.classList.add('show');
-    }else{
-      ban.classList.remove('show');
+    // Clamp bottom and push upward if needed
+    const maxY = L.padT + plotH - pillH/2 - 2;
+    if (rawTags.length && rawTags[rawTags.length-1].y > maxY) {
+      rawTags[rawTags.length-1].y = maxY;
+      for (let i = rawTags.length - 2; i >= 0; i--) {
+        if (rawTags[i+1].y - rawTags[i].y < minGap) {
+          rawTags[i].y = rawTags[i+1].y - minGap;
+        }
+      }
+    }
+
+    rawTags.forEach(t => {
+      const py = Math.max(L.padT + pillH/2 + 2, Math.min(maxY, t.y));
+      const txt = L.compact
+        ? (t.kind === 'last' ? fmtNum(t.val, t.val >= 1000 ? 0 : 1) : (fmtStrike(t.val) + ' ' + t.label.replace('最大成交','量')))
+        : (t.kind === 'last' ? fmtNum(t.val, 2) : (fmtStrike(t.val) + ' ' + t.label));
+      ctx.fillStyle = t.bg;
+      ctx.beginPath();
+      ctx.roundRect(L.xPrice + 2, py - pillH/2, L.colPrice - 4, pillH, 4);
+      ctx.fill();
+      ctx.fillStyle = t.fg;
+      ctx.font = '700 ' + (L.compact ? '9px ' : '10px ') + 'var(--mono)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, L.xPrice + L.colPrice/2, py, L.colPrice - 8);
+    });
+
+    // 6. Bottom Time Axis + RTH Band
+    const yAxis = L.padT + plotH;
+    ctx.strokeStyle = '#c5e4f0';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, yAxis + 0.5);
+    ctx.lineTo(w, yAxis + 0.5);
+    ctx.stroke();
+
+    // RTH blue band indicator under candles
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(L.padL, yAxis + 1, L.plotW, 3);
+
+    const xTicks = L.compact ? 4 : 7;
+    ctx.fillStyle = '#456984';
+    ctx.font = (L.compact ? '9.5px ' : '10.5px ') + 'var(--mono)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (let i = 0; i <= xTicks; i++) {
+      const tt = tMin + (tMax - tMin) * (i / xTicks);
+      const x = xOf(tt);
+      if (x < L.padL + 18 || x > L.padL + L.plotW - 18) continue;
+      ctx.fillText(fmtET(tt), x, yAxis + 7);
     }
   }
 
-  async function refresh(){
-    if(state.loading) return;
-    state.loading = true;
-    $('refBtn').textContent = '… 加载';
+  function renderDriftPanel(){
+    const d = state.data;
+    if (!d || !state.geom) return;
+    const {L, tMin, tMax} = state.geom;
+    const series = ((d.quant_chart || {}).drift_est) || [];
+    const {ctx, w, h} = setupCanvas($('driftCanvas'));
+    const padT = 12, padB = 20;
+    const plotH = h - padT - padB;
+    const xOf = t => L.padL + ((t - tMin) / Math.max(1, tMax - tMin)) * L.plotW;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle divider aligned with main chart right panels
+    ctx.strokeStyle = '#dceef6';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(L.xBars + 0.5, 0);
+    ctx.lineTo(L.xBars + 0.5, h);
+    ctx.stroke();
+
+    if (!series.length) {
+      ctx.strokeStyle = '#edf6fb';
+      ctx.beginPath();
+      ctx.moveTo(L.padL, padT + plotH/2);
+      ctx.lineTo(L.xBars, padT + plotH/2);
+      ctx.stroke();
+      ctx.fillStyle = '#6b8aa0';
+      ctx.font = (L.compact ? '600 10.5px ' : '600 11.5px ') + 'var(--sans)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('等待 22:30 北京开盘后逐 5 分钟记录（无历史数据，不补造）', w / 2, padT + plotH/2, w - 20);
+      return;
+    }
+
+    let vMin = 0, vMax = 0;
+    series.forEach(p => {
+      vMin = Math.min(vMin, p.call_turn, p.put_turn, p.net_turn);
+      vMax = Math.max(vMax, p.call_turn, p.put_turn, p.net_turn);
+    });
+    if (vMax === vMin) { vMax = 1000; vMin = -1000; }
+    const padV = (vMax - vMin) * 0.12;
+    vMin -= padV; vMax += padV;
+    const yOf = v => padT + ((vMax - v) / (vMax - vMin)) * plotH;
+
+    // Zero baseline
+    const y0 = yOf(0);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.setLineDash([3,3]);
+    ctx.beginPath();
+    ctx.moveTo(L.padL, y0);
+    ctx.lineTo(L.xBars, y0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const drawLine = (key, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      let started = false;
+      series.forEach(p => {
+        if (p.gap) started = false;
+        const x = xOf(p.t), y = yOf(p[key]);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    drawLine('call_turn', '#16a34a');
+    drawLine('put_turn', '#dc2626');
+    drawLine('net_turn', '#0284c7');
+
+    // Right-side value tags (anti-collision)
+    const last = series[series.length - 1];
+    const rTags = [
+      {val: last.call_turn, label: 'C ' + fmtMoney(last.call_turn), bg: '#15803d', y: yOf(last.call_turn)},
+      {val: last.put_turn,  label: 'P ' + fmtMoney(last.put_turn),  bg: '#dc2626', y: yOf(last.put_turn)},
+      {val: last.net_turn,  label: '差 ' + fmtMoney(last.net_turn), bg: '#0284c7', y: yOf(last.net_turn)},
+    ].sort((a,b) => a.y - b.y);
+    for (let i = 1; i < rTags.length; i++) {
+      if (rTags[i].y - rTags[i-1].y < 20) rTags[i].y = rTags[i-1].y + 20;
+    }
+    const tagW = Math.min(130, w - L.xBars - 10);
+    rTags.forEach(t => {
+      const py = Math.max(padT + 9, Math.min(padT + plotH - 9, t.y));
+      ctx.fillStyle = t.bg;
+      ctx.beginPath();
+      ctx.roundRect(L.xBars + 6, py - 9, tagW, 18, 4);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 10px var(--mono)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(t.label, L.xBars + 6 + tagW/2, py, tagW - 8);
+    });
+  }
+
+  function renderFlowPanel(){
+    const d = state.data;
+    if (!d || !state.geom) return;
+    const {L, tMin, tMax} = state.geom;
+    const series = ((d.quant_chart || {}).flow_est) || [];
+    const {ctx, w, h} = setupCanvas($('flowCanvas'));
+    const padT = 10, padB = 20;
+    const plotH = h - padT - padB;
+    const xOf = t => L.padL + ((t - tMin) / Math.max(1, tMax - tMin)) * L.plotW;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = '#dceef6';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(L.xBars + 0.5, 0);
+    ctx.lineTo(L.xBars + 0.5, h);
+    ctx.stroke();
+
+    const valid = series.filter(p => p.d_call_vol !== null && p.d_put_vol !== null);
+    if (!valid.length) {
+      ctx.fillStyle = '#6b8aa0';
+      ctx.font = (L.compact ? '600 10.5px ' : '600 11.5px ') + 'var(--sans)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('等待 22:30 北京开盘后逐 5 分钟记录（无历史数据，不补造）', w / 2, padT + plotH/2, w - 20);
+      return;
+    }
+
+    const vMax = Math.max(...valid.map(p => Math.max(p.d_call_vol, p.d_put_vol)), 10);
+    const yOf = v => padT + plotH - (v / vMax) * plotH;
+    const bw = Math.max(2, Math.min(8, (L.plotW / Math.max(series.length, 16)) * 0.35));
+
+    valid.forEach(p => {
+      const x = xOf(p.t);
+      const yc = yOf(p.d_call_vol);
+      const yp = yOf(p.d_put_vol);
+      ctx.fillStyle = 'rgba(22,163,74,0.75)';
+      ctx.fillRect(x - bw, yc, bw, padT + plotH - yc);
+      ctx.fillStyle = 'rgba(220,38,38,0.75)';
+      ctx.fillRect(x, yp, bw, padT + plotH - yp);
+    });
+
+    const last = valid[valid.length - 1];
+    ctx.fillStyle = '#15803d';
+    ctx.font = '700 10.5px var(--mono)';
+    ctx.textAlign = 'left';
+    ctx.fillText('Call 5m: ' + last.d_call_vol.toLocaleString(), L.xBars + 8, padT + 22);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillText('Put  5m: ' + last.d_put_vol.toLocaleString(), L.xBars + 8, padT + 42);
+  }
+
+  function renderExtendedPanels(){
+    const d = state.data;
+    if (!d) return;
+    const qc = d.quant_chart || {};
+    const lv = d.levels || {};
+    const tags = qc.tags || {};
+    const vol = d.volatility || {};
+
+    $('extLvlSrc').textContent = qc.source || (d.options || {}).source || '--';
+    const items = [
+      ['现价', fmtNum(tags.last ?? lv.spot, 2)],
+      ['Call Wall (CW)', fmtStrike(tags.cw ?? lv.call_wall)],
+      ['Put Wall (PW)', fmtStrike(tags.pw ?? lv.put_wall)],
+      ['Zero Gamma (ZG)', fmtNum(tags.zg ?? lv.zero_gamma, 2)],
+      ['最大成交行权价', fmtStrike(tags.max_vol)],
+      ['Max Pain', fmtStrike(tags.max_pain ?? lv.max_pain)],
+      ['ATM IV', vol.atm_iv != null ? (vol.atm_iv*100).toFixed(2)+'%' : '--'],
+      ['1D 预期波动', vol.em_1d != null ? '±' + fmtNum(vol.em_1d, 2) : '--'],
+    ];
+    $('kvGrid').innerHTML = items.map(([k,v]) => '<div class="kv"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>').join('');
+
+    // Unusual Flow table
+    const uf = d.unusual_flow || {};
+    $('extFlowLbl').textContent = uf.label || '--';
+    const fRows = uf.rows || [];
+    if (!fRows.length) {
+      $('flowTblWrap').innerHTML = '<div style="padding:18px;color:var(--dim);text-align:center">暂无逐合约异动明细</div>';
+    } else {
+      $('flowTblWrap').innerHTML = '<table class="dt"><thead><tr><th>合约</th><th>成交量</th><th>未平仓</th><th>量/仓</th><th>IV</th></tr></thead><tbody>'
+        + fRows.slice(0, 18).map(r => '<tr><td class="'+(r.cp==='C'?'up':'dn')+'">'+fmtStrike(r.k)+(r.cp||'')+'</td><td>'+(r.vol||0).toLocaleString()+'</td><td>'+(r.oi||0).toLocaleString()+'</td><td>'+(r.vol_oi!=null?r.vol_oi.toFixed(2):'--')+'</td><td>'+(r.iv!=null?(r.iv*100).toFixed(1)+'%':'--')+'</td></tr>').join('')
+        + '</tbody></table>';
+    }
+
+    // Smile canvas
+    const smile = vol.smile || [];
+    $('extSmileLbl').textContent = vol.expiry ? ('到期 ' + vol.expiry) : '--';
+    const {ctx, w, h} = setupCanvas($('smileCanvas'));
+    ctx.clearRect(0, 0, w, h);
+    if (smile.length >= 3) {
+      const xs = smile.map(p => p.k);
+      const ys = smile.flatMap(p => [p.iv_c, p.iv_p]).filter(v => v != null && isFinite(v));
+      if (ys.length) {
+        const xMin = Math.min(...xs), xMax = Math.max(...xs);
+        const yMin = Math.min(...ys)*0.9, yMax = Math.max(...ys)*1.1;
+        const pad = {l:42, r:12, t:14, b:24};
+        const xS = v => pad.l + ((v - xMin)/Math.max(1e-6, xMax - xMin))*(w - pad.l - pad.r);
+        const yS = v => pad.t + ((yMax - v)/Math.max(1e-6, yMax - yMin))*(h - pad.t - pad.b);
+        const drawCurve = (key, color) => {
+          ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.beginPath(); let st = false;
+          smile.forEach(p => { if (p[key] == null) return; const x=xS(p.k), y=yS(p[key]); if(!st){ctx.moveTo(x,y);st=true;} else ctx.lineTo(x,y); });
+          ctx.stroke();
+        };
+        drawCurve('iv_c', '#16a34a');
+        drawCurve('iv_p', '#dc2626');
+        ctx.fillStyle = '#456984'; ctx.font = '10px var(--mono)'; ctx.textAlign = 'right';
+        ctx.fillText((yMax*100).toFixed(0)+'%', pad.l - 4, pad.t + 6);
+        ctx.fillText((yMin*100).toFixed(0)+'%', pad.l - 4, h - pad.b);
+      }
+    }
+
+    // IV Radar table
+    const rad = d.iv_radar || {};
+    $('extRadarLbl').textContent = '更新 ' + (rad.updated_bj || '--') + ' 北京';
+    const allR = [].concat(rad.indices || [], rad.stocks || []);
+    if (!allR.length) {
+      $('radarTblWrap').innerHTML = '<div style="padding:16px;color:var(--dim);text-align:center">暂无雷达数据</div>';
+    } else {
+      $('radarTblWrap').innerHTML = '<table class="dt"><thead><tr><th>标的</th><th>现价</th><th>涨跌%</th><th>ATM IV</th><th>IV Rank</th></tr></thead><tbody>'
+        + allR.map(r => '<tr><td><b>'+(r.sym||'')+'</b></td><td>'+fmtNum(r.last,2)+'</td><td class="'+((r.change_pct||0)>=0?'up':'dn')+'">'+(r.change_pct!=null?(r.change_pct>=0?'+':'')+r.change_pct.toFixed(2)+'%':'--')+'</td><td>'+(r.iv!=null?(r.iv*100).toFixed(1)+'%':'--')+'</td><td>'+(r.iv_rank!=null?r.iv_rank.toFixed(0):'--')+'</td></tr>').join('')
+        + '</tbody></table>';
+    }
+  }
+
+  function updateHeaderAndNotice(){
+    const d = state.data;
+    if (!d) return;
+    const qc = d.quant_chart || {};
+    const quotes = d.quotes || {};
+    ['SPX','QQQ','SPY'].forEach(s => {
+      const q = quotes[s] || {};
+      $('px-'+s).textContent = q.last != null ? fmtNum(q.last, s==='SPX'?1:2) : '--';
+      const el = $('ch-'+s);
+      if (q.change_pct != null) {
+        el.textContent = (q.change_pct >= 0 ? '+' : '') + q.change_pct.toFixed(2) + '%';
+        el.className = 'sc ' + (q.change_pct >= 0 ? 'up' : 'dn');
+      } else {
+        el.textContent = '--';
+        el.className = 'sc';
+      }
+    });
+
+    const mp = d.market_phase || {};
+    $('phaseTxt').textContent = mp.label || '--';
+    $('phasePill').className = 'pill ' + (mp.is_active ? 'live' : '');
+
+    $('chartTitle').textContent = '量化主图 · ' + state.sym;
+    const exps = qc.expiries_used || [];
+    $('expBadge').textContent = exps.length
+      ? ('GEX 含近' + exps.length + '到期: ' + exps.map(shortDate).join(', '))
+      : '暂无期权到期日数据';
+
+    const srcPill = $('srcPill');
+    const pushedTxt = qc.pushed_bj ? ('推送 ' + qc.pushed_bj.slice(5,16) + ' 北京') : ('更新 ' + (d.updated_bj || '').slice(11,19) + ' 北京');
+    if (qc.stale) {
+      srcPill.className = 'pill warn';
+      srcPill.textContent = '⚠ 数据过期 · ' + pushedTxt;
+    } else if (!qc.ok) {
+      srcPill.className = 'pill err';
+      srcPill.textContent = '⚠ 期权链暂缺';
+    } else {
+      srcPill.className = 'pill';
+      srcPill.textContent = pushedTxt;
+    }
+
+    const nb = $('noticeBar');
+    nb.className = 'notice-bar' + (!qc.ok ? ' error' : (qc.stale ? ' stale' : ''));
+    const leftParts = [];
+    leftParts.push('<b>来源：</b>' + (qc.source || (d.options || {}).source || '--'));
+    if (qc.stale_reason) leftParts.push('<b>状态：</b>' + qc.stale_reason);
+    else if (qc.recording_note) leftParts.push(qc.recording_note);
+    $('noticeLeft').innerHTML = leftParts.join(' &nbsp;|&nbsp; ');
+    $('noticeRight').textContent = '北京时间 ' + (d.updated_bj || '--');
+  }
+
+  function renderAll(){
+    updateHeaderAndNotice();
+    if (state.tab === 'main') {
+      renderMainChart();
+      renderDriftPanel();
+      renderFlowPanel();
+    } else {
+      renderExtendedPanels();
+    }
+  }
+
+  async function loadData(){
     try{
-      let url = '/api/quant?symbol=' + encodeURIComponent(state.sym) + '&tf=' + encodeURIComponent(state.tf) + '&_=' + Date.now();
-      if(state.expiry) url += '&expiry=' + encodeURIComponent(state.expiry);
-      const res = await fetch(url);
-      const d = await res.json();
-      if(!d || !d.ok) throw new Error((d && d.error) || '接口返回异常');
-      state.data = d;
-      renderTopBar(d);
-      renderKline(d);
-      renderFlow(d);
-      drawGex();
-      renderLevels(d);
-      renderRadar(d);
-      renderVol(d);
-    }catch(err){
-      const ban = $('proxyBanner');
-      ban.textContent = '⚠ 数据加载失败: ' + (err && err.message ? err.message : err);
-      ban.classList.add('show');
-    }finally{
-      state.loading = false;
-      $('refBtn').textContent = '↻ 刷新';
+      const url = '/api/quant?symbol=' + encodeURIComponent(state.sym) + '&tf=' + encodeURIComponent(state.tf);
+      const r = await fetch(url, {cache: 'no-store'});
+      const j = await r.json();
+      state.data = j;
+      renderAll();
+    }catch(e){
+      $('noticeBar').className = 'notice-bar error';
+      $('noticeLeft').textContent = '加载失败：' + (e.message || e);
     }
   }
 
-  function scheduleAuto(){
-    if(state.timer) clearInterval(state.timer);
-    if(state.auto){
-      state.timer = setInterval(refresh, 30000);
+  // Hover tooltip on main canvas
+  $('mainCanvas').addEventListener('mousemove', ev => {
+    if (!state.geom || !state.data) return;
+    const rect = $('mainCanvas').getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const {L, plotH, pMin, pMax, tMin, tMax, bars, strikes} = state.geom;
+    const tip = $('hoverTip');
+    if (my < L.padT || my > L.padT + plotH) { tip.style.display = 'none'; return; }
+
+    const price = pMax - ((my - L.padT) / plotH) * (pMax - pMin);
+    const lines = [];
+    if (mx >= L.padL && mx <= L.padL + L.plotW && bars.length) {
+      const t = tMin + ((mx - L.padL) / L.plotW) * (tMax - tMin);
+      const near = bars.reduce((best, b) => Math.abs(b.t - t) < Math.abs(best.t - t) ? b : best, bars[0]);
+      lines.push(fmtET(near.t) + ' ET / ' + fmtBJ(near.t) + ' 北京');
+      lines.push('O ' + fmtNum(near.o,2) + '  H ' + fmtNum(near.h,2));
+      lines.push('L ' + fmtNum(near.l,2) + '  C ' + fmtNum(near.c,2));
     }
-  }
-
-  // Event listeners
-  $('symStrip').addEventListener('click', e => {
-    const btn = e.target.closest('.sym-btn');
-    if(!btn) return;
-    const s = btn.dataset.sym;
-    if(s === state.sym) return;
-    state.sym = s; state.expiry = '';
-    history.replaceState(null, '', '/quant?symbol=' + s + '&tf=' + state.tf);
-    refresh();
+    if (strikes.length) {
+      const ns = strikes.reduce((best, s) => Math.abs(s.k - price) < Math.abs(best.k - price) ? s : best, strikes[0]);
+      lines.push('行权价 ' + fmtStrike(ns.k) + ' · GEX ' + fmtGex(ns.gex_multi));
+      if (ns.gex_0dte != null) lines.push('0DTE GEX: ' + fmtGex(ns.gex_0dte));
+      if (ns.oi_c != null) lines.push('OI C/P: ' + ns.oi_c + ' / ' + ns.oi_p + ' · Vol: ' + (ns.vol_c||0) + '/' + (ns.vol_p||0));
+    }
+    if (!lines.length) { tip.style.display = 'none'; return; }
+    tip.textContent = lines.join('\n');
+    tip.style.display = 'block';
+    const tx = mx + 14 + tip.offsetWidth > rect.width ? mx - tip.offsetWidth - 10 : mx + 14;
+    const ty = Math.max(8, Math.min(rect.height - tip.offsetHeight - 8, my - 12));
+    tip.style.left = tx + 'px';
+    tip.style.top = ty + 'px';
   });
+  $('mainCanvas').addEventListener('mouseleave', () => { $('hoverTip').style.display = 'none'; });
 
-  $('tfGroup').addEventListener('click', e => {
-    const btn = e.target.closest('.tf-btn');
-    if(!btn) return;
-    state.tf = btn.dataset.tf;
-    document.querySelectorAll('.tf-btn').forEach(b => b.classList.toggle('active', b === btn));
-    history.replaceState(null, '', '/quant?symbol=' + state.sym + '&tf=' + state.tf);
-    refresh();
-  });
-
-  $('expSel').addEventListener('change', e => {
-    state.expiry = e.target.value;
-    refresh();
-  });
-
-  $('refBtn').addEventListener('click', refresh);
+  // Event bindings
+  document.querySelectorAll('.sym-btn').forEach(b => b.addEventListener('click', () => {
+    state.sym = b.dataset.sym;
+    syncUrl(); syncControls(); loadData();
+  }));
+  document.querySelectorAll('[data-tf]').forEach(b => b.addEventListener('click', () => {
+    state.tf = b.dataset.tf;
+    syncUrl(); syncControls(); loadData();
+  }));
+  $('togDots').addEventListener('click', () => { state.showDots = !state.showDots; syncControls(); renderAll(); });
+  $('togLvls').addEventListener('click', () => { state.showLvls = !state.showLvls; syncControls(); renderAll(); });
+  $('togMA').addEventListener('click', () => { state.showMA = !state.showMA; syncControls(); renderAll(); });
+  $('tabMain').addEventListener('click', () => { state.tab = 'main'; syncControls(); renderAll(); });
+  $('tabExt').addEventListener('click', () => { state.tab = 'ext'; syncControls(); renderAll(); });
+  $('refBtn').addEventListener('click', loadData);
   $('autoBtn').addEventListener('click', () => {
     state.auto = !state.auto;
     $('autoBtn').classList.toggle('on', state.auto);
     $('autoBtn').textContent = state.auto ? '● 自动' : '○ 暂停';
-    scheduleAuto();
+    resetTimer();
   });
 
-  $('sbToggle').addEventListener('click', () => { state.sidebarCollapsed = !state.sidebarCollapsed; applyLayout(); });
-  $('sbCollapse').addEventListener('click', () => { state.sidebarCollapsed = true; applyLayout(); });
-  $('resetLayout').addEventListener('click', () => {
-    state.panels = Object.assign({}, DEFAULT_PANELS);
-    state.showMA = true; state.showLevels = true; state.sidebarCollapsed = false;
-    applyLayout();
-    if(state.data) renderKline(state.data);
-  });
+  function resetTimer(){
+    if (state.timer) clearInterval(state.timer);
+    if (state.auto) state.timer = setInterval(loadData, 60000);
+  }
+  window.addEventListener('resize', () => { if (state.data) renderAll(); });
 
-  document.querySelectorAll('.sb-item[data-panel]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const k = btn.dataset.panel;
-      state.panels[k] = !state.panels[k];
-      applyLayout();
-      if((k === 'volsub' || k === 'kline') && state.data) renderKline(state.data);
-    });
-  });
-
-  $('togVol').addEventListener('click', () => {
-    state.panels.volsub = !state.panels.volsub;
-    applyLayout();
-    if(state.data) renderKline(state.data);
-  });
-  $('togMA').addEventListener('click', () => {
-    state.showMA = !state.showMA;
-    applyLayout();
-    if(state.data) renderKline(state.data);
-  });
-  $('togLvls').addEventListener('click', () => {
-    state.showLevels = !state.showLevels;
-    applyLayout();
-    if(state.data) renderKline(state.data);
-  });
-  $('togFitLvls').addEventListener('click', () => {
-    state.fitLevels = !state.fitLevels;
-    applyLayout();
-    if(state.data) renderKline(state.data);
-  });
-  $('togRsi').addEventListener('click', () => {
-    state.showRsi = !state.showRsi;
-    applyLayout();
-    if(state.data) renderKline(state.data);
-  });
-  $('togKd').addEventListener('click', () => {
-    state.showKd = !state.showKd;
-    applyLayout();
-    if(state.data) renderKline(state.data);
-  });
-
-  document.querySelectorAll('.flow-sort').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.flowSort = btn.dataset.sort;
-      document.querySelectorAll('.flow-sort').forEach(b => b.classList.toggle('active', b === btn));
-      if(state.data) renderFlow(state.data);
-    });
-  });
-
-  document.querySelectorAll('.gex-mode').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.gexMode = btn.dataset.mode;
-      document.querySelectorAll('.gex-mode').forEach(b => b.classList.toggle('active', b === btn));
-      drawGex();
-    });
-  });
-
-  $('radarSearch').addEventListener('input', e => {
-    state.radarFilter = e.target.value;
-    if(state.data) renderRadar(state.data);
-  });
-
-  $('radarBody').addEventListener('click', e => {
-    const tr = e.target.closest('tr[data-rsym]');
-    if(!tr || !tr.dataset.rsym) return;
-    const s = tr.dataset.rsym;
-    if(s && s !== state.sym){
-      state.sym = s; state.expiry = '';
-      history.replaceState(null, '', '/quant?symbol=' + s + '&tf=' + state.tf);
-      refresh();
-    }
-  });
-
-  document.querySelectorAll('.fs-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const c = $(btn.dataset.card);
-      if(!c) return;
-      c.classList.toggle('fullscreen');
-      setTimeout(() => {
-        resizeChart();
-        if(btn.dataset.card === 'card-kline' && chart){
-          chart.timeScale().fitContent();
-          const vr = chart.timeScale().getVisibleLogicalRange();
-          if(vr) syncLogicalRange(chart, vr);
-        }
-        drawGex();
-      }, 50);
-    });
-  });
-
-  // Sync initial timeframe button state
-  document.querySelectorAll('.tf-btn').forEach(b => b.classList.toggle('active', b.dataset.tf === state.tf));
-
-  applyLayout();
-  refresh();
-  scheduleAuto();
+  syncUrl();
+  syncControls();
+  loadData();
+  resetTimer();
 })();
 </script>
 </body>
