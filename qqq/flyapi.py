@@ -634,6 +634,11 @@ def _fly_payload_uncached(sym='SPX', expiry=None, center=None, wing=None, typ='a
             exps = info['exps']
             scale = 1.0
             source_label = '富途 SPXW 期权链（含买卖盘），由本机推送'
+            _fm = info.get('meta') or {}
+            if _fm.get('carried_forward'):
+                _dbj = _fm.get('data_bj') or _fm.get('fetched_bj')
+                source_label = '富途 SPXW 期权链（含买卖盘）· %s（富途数据时间 %s 北京）' % (
+                    _fm.get('carried_label') or '上一次数据', _dbj or '未知')
         else:
             # No fresh pushed Futu chain (Render) — if OpenD runs here (the box), read Futu directly.
             spot_hint = last

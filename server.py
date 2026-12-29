@@ -131,41 +131,64 @@ def market_loop():
 import secrets, base64, hmac
 from urllib.parse import urlsplit, parse_qs, urlencode
 TOKEN = os.environ.get("DASH_TOKEN", "").strip()
+# Public read access: dashboard pages and read-only GET APIs open without login unless DASH_PUBLIC_READ=0.
+PUBLIC_READ = os.environ.get("DASH_PUBLIC_READ", "1").strip().lower() not in ("0", "false", "off", "no")
 assert TOKEN and len(TOKEN) >= 16
 class H(qqqapp.Mixin, SimpleHTTPRequestHandler):
-    def auth(s):
-        u = urlsplit(s.path); qs = parse_qs(u.query)
+    def token_ok(s):
+        """True when the request carries DASH_TOKEN (cookie, Bearer, Basic or ?key=)."""
+        qs = parse_qs(urlsplit(s.path).query)
         k = (qs.get("key") or [""])[0]
-        if k and hmac.compare_digest(k, TOKEN):
-            rest = {a: b for a, b in qs.items() if a != "key"}
-            s.send_response(302); s.send_header("Location", u.path + ("?" + urlencode(rest, doseq=True) if rest else ""))
-            s.send_header("Set-Cookie", f"dash_key={TOKEN}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=31536000"); s.end_headers(); return False
+        if k and hmac.compare_digest(k, TOKEN): return True
         for c in (s.headers.get("Cookie") or "").split(";"):
             a, _, b = c.strip().partition("=")
             if a == "dash_key" and hmac.compare_digest(b, TOKEN): return True
         h = s.headers.get("Authorization") or ""
         if h.startswith("Bearer "):
             try:
-                tok = h.split(" ", 1)[1].strip()
-                if hmac.compare_digest(tok, TOKEN): return True
+                if hmac.compare_digest(h.split(" ", 1)[1].strip(), TOKEN): return True
             except Exception: pass
         if h.startswith("Basic "):
             try:
                 pw = base64.b64decode(h[6:]).decode().split(":", 1)[-1]
                 if hmac.compare_digest(pw, TOKEN): return True
             except Exception: pass
+        return False
+    def deny(s):
         b = b"401 Unauthorized"; s.send_response(401); s.send_header("WWW-Authenticate", 'Basic realm="dashboard"')
         s.send_header("Content-Length", len(b)); s.end_headers(); s.wfile.write(b); return False
+    def auth(s, write=False):
+        """write=True: DASH_TOKEN always required (ingest, state or settings changes).
+        write=False (viewing pages and read-only GET APIs): open when DASH_PUBLIC_READ is on
+        (default). Set DASH_PUBLIC_READ=0 to restore the login for viewing."""
+        u = urlsplit(s.path); qs = parse_qs(u.query)
+        k = (qs.get("key") or [""])[0]
+        if k and hmac.compare_digest(k, TOKEN):
+            # Old ?key= links keep working: remember the key in a cookie and drop it from the URL.
+            rest = {a: b for a, b in qs.items() if a != "key"}
+            s.send_response(302); s.send_header("Location", u.path + ("?" + urlencode(rest, doseq=True) if rest else ""))
+            s.send_header("Set-Cookie", f"dash_key={TOKEN}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=31536000"); s.end_headers(); return False
+        if s.token_ok(): return True
+        if not write and PUBLIC_READ: return True
+        return s.deny()
+    def read_needs_token(s):
+        """GET routes that change state: ticker list edits."""
+        p = s.path.split("?")[0]
+        return p.startswith("/api/add/") or p.startswith("/api/remove/")
     def __init__(s, *a, **k): super().__init__(*a, directory=os.path.join(BASE, "static"), **k)
     def j(s, o, c=200):
         b = json.dumps(o, ensure_ascii=False).encode(); s.send_response(c); s.send_header("Content-Type", "application/json; charset=utf-8")
         s.send_header("Content-Length", len(b)); s.send_header("Cache-Control", "no-store"); s.end_headers(); s.wfile.write(b)
     def do_HEAD(s):
-        if s.auth(): super().do_HEAD()
+        if s.auth(write=s.read_needs_token()): super().do_HEAD()
     def do_GET(s):
         if s.path.split("?")[0] == "/healthz":
             b = b"ok"; s.send_response(200); s.send_header("Content-Length", len(b)); s.end_headers(); s.wfile.write(b); return
-        if not s.auth(): return
+        if not s.auth(write=s.read_needs_token()): return
+        # /qqq/radar/api?run=1 starts a radar recompute (writes a flag): honour it only with DASH_TOKEN.
+        if s.path.split("?")[0].rstrip("/").startswith("/qqq/radar") and "run=" in s.path and not s.token_ok():
+            u = urlsplit(s.path); q = {a: b for a, b in parse_qs(u.query).items() if a != "run"}
+            s.path = u.path + ("?" + urlencode(q, doseq=True) if q else "")
         p = s.path.split("?")[0]
         if p in ("/levels", "/radar"):
             s.send_response(302); s.send_header("Location", "/qqq/chart?s=QQQ" if p == "/levels" else "/qqq/radar"); s.end_headers(); return
@@ -202,7 +225,7 @@ class H(qqqapp.Mixin, SimpleHTTPRequestHandler):
             return
         return super().do_GET()
     def do_POST(s):
-        if not s.auth(): return
+        if not s.auth(write=True): return
         p = s.path.split("?")[0]
         if p in ("/api/strategy/spx_snapshot", "/strategy/spx_snapshot", "/api/spx/levels_snapshot", "/api/spx/levels_board"):
             return s.qqq_post()

@@ -37,6 +37,7 @@ SPY-scaled Longbridge path; this module never fabricates a chain.
 from __future__ import annotations
 
 import math
+import time
 import os
 import sys
 from datetime import datetime, timedelta
@@ -584,7 +585,7 @@ def _expiry_list(ctx, today):
     return dates, None
 
 
-def load_spx_chain(spot, host=HOST, port=PORT, window=DEFAULT_WINDOW,
+def _load_spx_chain_uncached(spot, host=HOST, port=PORT, window=DEFAULT_WINDOW,
                    batch=SNAPSHOT_BATCH, max_expiries=2, now=None):
     """Fetch the nearest SPXW weeklies (and SPX monthly if in range) from OpenD.
 
@@ -755,6 +756,86 @@ def load_spx_chain(spot, host=HOST, port=PORT, window=DEFAULT_WINDOW,
             ctx.close()
         except Exception:
             pass
+
+
+# --- Per-cycle reuse + bounded retry (OpenD allows 10 option-chain requests per 30 s) ---
+import copy as _copy
+import threading as _threading
+
+CHAIN_REUSE_SEC = float(os.environ.get('FUTU_CHAIN_REUSE_SEC', '120'))
+CHAIN_RETRY_WAITS = (4.0, 12.0, 31.0)  # bounded: at most 3 retries, last one after the 30 s window
+_CHAIN_CACHE = {}
+_CHAIN_LOCK = _threading.Lock()
+
+
+def _chain_start_day(now=None):
+    now = now or datetime.now(ET)
+    start_day = now.date()
+    if now.hour > 16 or (now.hour == 16 and now.minute >= 15):
+        start_day = start_day + timedelta(days=1)
+        while start_day.weekday() >= 5:
+            start_day += timedelta(days=1)
+    return start_day.isoformat()
+
+
+def _is_rate_limited(err):
+    e = str(err or '')
+    return ('频率太高' in e) or ('too frequent' in e.lower()) or ('freq' in e.lower() and 'limit' in e.lower())
+
+
+def _chain_failed(d):
+    return (not d) or bool(d.get('error')) or not d.get('by')
+
+
+def load_spx_chain(spot, host=HOST, port=PORT, window=DEFAULT_WINDOW,
+                   batch=SNAPSHOT_BATCH, max_expiries=2, now=None):
+    """Same result as before, but within one push cycle the chain is fetched once
+    and reused (up to CHAIN_REUSE_SEC, same expiry start day, spot within 0.3%),
+    and a Futu rate-limit / transient failure is retried a bounded number of times.
+    Set FUTU_CHAIN_REUSE_SEC=0 to disable reuse. Never returns a SPY proxy."""
+    key = (host, int(port), float(window), int(batch), int(max_expiries), _chain_start_day(now))
+    spot_f = float(spot)
+
+    def _cached():
+        if CHAIN_REUSE_SEC <= 0:
+            return None
+        with _CHAIN_LOCK:
+            hit = _CHAIN_CACHE.get(key)
+        if not hit:
+            return None
+        ts, cspot, data = hit
+        if time.time() - ts > CHAIN_REUSE_SEC:
+            return None
+        if cspot <= 0 or abs(spot_f - cspot) / cspot > 0.003:
+            return None
+        return _copy.deepcopy(data)
+
+    hit = _cached()
+    if hit is not None:
+        hit['reused'] = True
+        return hit
+    data = None
+    for attempt in range(len(CHAIN_RETRY_WAITS) + 1):
+        data = _load_spx_chain_uncached(spot, host=host, port=port, window=window,
+                                        batch=batch, max_expiries=max_expiries, now=now)
+        if not _chain_failed(data):
+            with _CHAIN_LOCK:
+                _CHAIN_CACHE[key] = (time.time(), spot_f, _copy.deepcopy(data))
+            return data
+        errs = ' '.join([str((data or {}).get('error') or '')] + [str(e) for e in ((data or {}).get('snapshot_errors') or [])]
+                        + [str(v) for v in ((data or {}).get('chain_meta') or {}).values()])
+        if attempt >= len(CHAIN_RETRY_WAITS):
+            break
+        wait = CHAIN_RETRY_WAITS[attempt]
+        if not _is_rate_limited(errs) and attempt >= 1:
+            break  # non-rate-limit failure: one quick retry only
+        # Another thread/caller may have filled the cache meanwhile.
+        time.sleep(wait)
+        hit = _cached()
+        if hit is not None:
+            hit['reused'] = True
+            return hit
+    return data
 
 
 # --- CBOE delayed-chain helpers (for honest historical evaluation only) ---

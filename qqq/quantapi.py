@@ -712,7 +712,14 @@ def _fetch_spx_futu_bundle(spot: float | None, expiry_req: str | None = None) ->
         dte = None
     asof = snap.get("asof_bj") or st.get("asof_bj")
     label = FUTU_LABEL
-    if pushed:
+    carried = bool((qb or {}).get("carried_forward"))
+    data_bj = (qb or {}).get("data_bj") or (qb or {}).get("fetched_bj")
+    if carried:
+        tag = (qb or {}).get("carried_label") or "上一次数据"
+        label += f" · {tag}（富途数据时间 {data_bj} 北京）" if data_bj else f" · {tag}"
+        if pushed:
+            label += f" · 本次推送 {pushed} 北京"
+    elif pushed:
         label += f" · 富途推送 {pushed} 北京"
     return {
         "ok": True,
@@ -725,6 +732,9 @@ def _fetch_spx_futu_bundle(spot: float | None, expiry_req: str | None = None) ->
         "futu_pushed_bj": pushed,
         "futu_asof_bj": asof,
         "futu_detail": bool(qb),
+        "futu_carried_forward": carried,
+        "futu_data_bj": data_bj,
+        "futu_carried_label": ((qb or {}).get("carried_label") if carried else None),
         "expiry": expiry,
         "exps": [expiry] if expiry else [],
         "expiries_used": used,

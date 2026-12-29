@@ -129,21 +129,100 @@ def build_snapshot():
     }
     if payload_err:
         doc['payload_error'] = payload_err
+    fc = None
     try:
         fc = build_fly_chain(est.get('spot'))
-        if fc:
-            doc['fly_chain'] = fc
     except Exception as e:
         _log('fly_chain skipped: ' + type(e).__name__ + ': ' + str(e)[:160])
+    qb = None
     try:
         qb = build_quant_block(est.get('spot'), payload)
-        if qb:
-            doc['quant'] = qb
-        else:
+        if not qb:
             _log('quant block skipped: futu chain unavailable')
     except Exception as e:
         _log('quant block skipped: ' + type(e).__name__ + ': ' + str(e)[:160])
+    fc, qb = carry_last_good(fc, qb, doc.get('expiry'))
+    if fc:
+        doc['fly_chain'] = fc
+    if qb:
+        doc['quant'] = qb
     return doc
+
+
+LAST_GOOD_FILE = os.environ.get('SPX_DETAIL_LAST_GOOD') or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), 'data', 'spx_detail_last_good.json')
+CARRIED_STALE_SEC = 6 * 3600  # carried data older than this is labelled 过期
+
+
+def _expiry_passed(expiry, now_et=None):
+    """True when an SPXW expiry has settled (after 16:15 ET on its expiry date)."""
+    if not expiry:
+        return True
+    now_et = now_et or datetime.now(ET)
+    try:
+        d = datetime.strptime(str(expiry)[:10], '%Y-%m-%d').date()
+    except ValueError:
+        return True
+    if d < now_et.date():
+        return True
+    return d == now_et.date() and (now_et.hour > 16 or (now_et.hour == 16 and now_et.minute >= 15))
+
+
+def _bj_age_sec(bj_str):
+    try:
+        t = datetime.strptime(str(bj_str)[:19], '%Y-%m-%d %H:%M:%S').replace(tzinfo=BJ)
+        return time.time() - t.timestamp()
+    except Exception:
+        return None
+
+
+def carry_last_good(fc, qb, expiry):
+    """Remember good Futu fly/quant blocks on the box. When a later cycle cannot
+    fetch them, push the last good Futu block instead, marked as carried
+    (上一次数据, or 过期 when old). Never carries across expiries and never
+    carries expired contracts. Never substitutes a SPY proxy."""
+    try:
+        saved = json.load(open(LAST_GOOD_FILE)) if os.path.exists(LAST_GOOD_FILE) else {}
+    except Exception:
+        saved = {}
+    if not isinstance(saved, dict):
+        saved = {}
+    changed = False
+    out = []
+    for name, cur in (('fly_chain', fc), ('quant', qb)):
+        if cur:
+            saved[name] = cur
+            saved[name + '_expiry'] = cur.get('expiry') or cur.get('nearest_expiry') or expiry
+            changed = True
+            out.append(cur)
+            continue
+        prev = saved.get(name)
+        prev_exp = saved.get(name + '_expiry')
+        if not isinstance(prev, dict):
+            out.append(None)
+            continue
+        if _expiry_passed(prev_exp) or (expiry and prev_exp and str(prev_exp)[:10] != str(expiry)[:10]):
+            _log('%s not carried: last good expiry %s is expired or differs from %s' % (name, prev_exp, expiry))
+            out.append(None)
+            continue
+        prev = json.loads(json.dumps(prev))
+        data_bj = prev.get('data_bj') or prev.get('fetched_bj')
+        age = _bj_age_sec(data_bj)
+        prev['carried_forward'] = True
+        prev['data_bj'] = data_bj
+        prev['carried_label'] = '过期' if (age is None or age > CARRIED_STALE_SEC) else '上一次数据'
+        _log('%s fetch failed: carrying last good Futu data from %s (%s)' % (name, data_bj, prev['carried_label']))
+        out.append(prev)
+    if changed:
+        try:
+            os.makedirs(os.path.dirname(LAST_GOOD_FILE), exist_ok=True)
+            tmp = LAST_GOOD_FILE + '.tmp'
+            with open(tmp, 'w') as f:
+                json.dump(saved, f, ensure_ascii=False, default=str)
+            os.replace(tmp, LAST_GOOD_FILE)
+        except Exception as e:
+            _log('last-good save failed: ' + type(e).__name__)
+    return out[0], out[1]
 
 
 def build_fly_chain(spot):
