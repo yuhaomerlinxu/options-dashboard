@@ -285,6 +285,12 @@ class Mixin:
                 r={'present':False,'fresh':False,'error':str(e)}
             self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8');return
         if p=='/funds':self.send(200,FPAGE,'text/html; charset=utf-8');return
+        if p=='/funds/13f':
+            try:
+                with open(os.path.join(D,'funds13f_rank.json'),'rb') as fh: body=fh.read()
+            except Exception as e:
+                body=json.dumps({'error':'13F 排行数据读取失败：%s'%e},ensure_ascii=False).encode()
+            self.send(200,body,'application/json; charset=utf-8');return
         if p=='/funds/data':
             try:
                 import fundsapi

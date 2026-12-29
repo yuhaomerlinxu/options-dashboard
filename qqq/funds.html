@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>对冲基金新闻雷达</title>
+<title>对冲基金 · 13F 排行</title>
 <style>
 :root{--bg:#e3f3fa;--card:rgba(255,255,255,.88);--card2:#f8fdff;--line:rgba(14,116,144,.18);--txt:#0b2545;--mut:#3e627c;--cyan:#0891b2;--cyan2:#0284c7;--green:#059669;--red:#dc2626;--amber:#b45309;--blue:#0369a1;--shadow:0 4px 16px rgba(14,116,144,.10),0 1px 2px rgba(14,116,144,.06);}
 *{box-sizing:border-box}
@@ -57,6 +57,52 @@ nav.bot a[style*="#fff"],nav.bot a[style*="fbbf24"]{color:#0b2545!important;font
 .frow{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:var(--shadow)}
 .frow .hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .frow .nm{font-weight:650}
+
+.tabs{display:flex;gap:8px;justify-content:center;margin:4px 0 6px}
+.tabs button{background:rgba(255,255,255,.8);border:1px solid var(--line);color:var(--mut);font-weight:650;border-radius:999px;padding:7px 20px;font-size:14px;cursor:pointer}
+.tabs button.on{background:#0284c7;border-color:#0369a1;color:#fff}
+#rank .rbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+#rank input[type=search]{flex:1 1 240px;min-width:0;background:#fff;border:1px solid #bae0ee;border-radius:9px;padding:8px 12px;font-size:14px;color:var(--txt)}
+#rank select{background:#fff;color:var(--txt);border:1px solid #bae0ee;border-radius:9px;padding:8px 10px;font-size:13px}
+.rnote{font-size:12px;color:#3e627c;line-height:1.6;background:rgba(255,255,255,.78);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}
+.rnote b{color:#0b2545}
+.tblwrap{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow-x:auto}
+table.rk{width:100%;border-collapse:collapse;font-size:13px}
+table.rk th{background:#eaf7fc;color:#2c5570;font-weight:650;text-align:right;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none;font-size:12px}
+table.rk th.l{text-align:left}
+table.rk th .ar{color:#0284c7;font-size:10px;margin-left:2px}
+table.rk td{padding:8px 8px;border-bottom:1px solid rgba(14,116,144,.12);text-align:right;vertical-align:middle;white-space:nowrap}
+table.rk td.l{text-align:left}
+table.rk tr.fr{cursor:pointer}
+table.rk tr.fr:hover td{background:#f0faff}
+table.rk tr.fr.open td{background:#e3f4fb}
+.fn{display:flex;align-items:center;gap:9px}
+.ini{flex:0 0 auto;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#bae6fd,#7dd3fc);color:#0b4f7a;font-weight:750;font-size:12px;display:flex;align-items:center;justify-content:center}
+.fn .nm{font-weight:700;color:#0b2545}
+.fn .mg{font-size:11px;color:var(--mut)}
+.rv{color:#059669;font-weight:750;font-size:14px}
+.rv.neg{color:#dc2626}
+.ra{font-size:11px;color:var(--mut)}
+.t5{display:flex;gap:6px;justify-content:flex-start}
+.t5 span{display:inline-flex;flex-direction:column;align-items:center;min-width:42px;line-height:1.2}
+.t5 b{font-size:12px;color:#0b2545}
+.t5 i{font-style:normal;font-size:10px;color:var(--mut)}
+tr.det td{background:#f8fdff;text-align:left;white-space:normal;padding:10px 12px 14px}
+.det h3{margin:0 0 4px;font-size:15px;color:#0369a1}
+.det .meta{font-size:12px;color:var(--mut);line-height:1.6;margin-bottom:8px}
+table.hd{width:100%;border-collapse:collapse;font-size:12px}
+table.hd th{background:transparent;position:static;cursor:default;text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);color:#2c5570}
+table.hd td{padding:5px 6px;text-align:right;border-bottom:1px solid rgba(14,116,144,.10);white-space:nowrap}
+table.hd th.l,table.hd td.l{text-align:left}
+.cards{display:none}
+.fc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;box-shadow:var(--shadow)}
+.fc .top{display:flex;align-items:center;gap:9px}
+.fc .top .r{margin-left:auto;text-align:right}
+.fc .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;font-size:12px}
+.fc .grid div span{display:block;color:var(--mut);font-size:10px}
+.fc .t5{justify-content:space-between;margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+.fc .det{margin-top:8px}
+@media(max-width:760px){.tblwrap{display:none}.cards{display:block}#rsort{display:none}#rsortm{display:inline-block!important}}
 </style>
 </head>
 <body>
@@ -73,9 +119,38 @@ nav.bot a[style*="#fff"],nav.bot a[style*="fbbf24"]{color:#0b2545!important;font
 </nav>
 <div id="wrap">
   <header class="hero">
-    <h1>对冲基金新闻雷达</h1>
+    <h1>对冲基金</h1>
     <div id="clocks"><span id="bj">北京：—</span><span id="et">美东：—</span></div>
   </header>
+  <div class="tabs" role="tablist">
+    <button id="tabRank" class="on" role="tab">13F 排行</button>
+    <button id="tabNews" role="tab">新闻</button>
+  </div>
+  <div id="rank">
+    <div class="rbar">
+      <input type="search" id="rq" placeholder="搜索基金、经理或持仓代码，如 Tepper、NVDA" autocomplete="off">
+      <select id="rsort" aria-label="排序">
+        <option value="ret">按 3 年模拟收益</option>
+        <option value="value">按 13F 持仓市值</option>
+        <option value="holdings">按持仓数</option>
+        <option value="top20_weight">按前 20 占比</option>
+        <option value="name">按基金名称</option>
+      </select>
+      <select id="rsortm" aria-label="排序" style="display:none">
+        <option value="ret">按 3 年模拟收益</option>
+        <option value="value">按 13F 持仓市值</option>
+        <option value="holdings">按持仓数</option>
+        <option value="top20_weight">按前 20 占比</option>
+        <option value="name">按基金名称</option>
+      </select>
+      <span class="muted" id="rcount" style="font-size:12px"></span>
+    </div>
+    <div class="rnote" id="rnote">正在读取 13F 排行…</div>
+    <div class="tblwrap"><table class="rk" id="rkt"><thead></thead><tbody></tbody></table></div>
+    <div class="cards" id="rcards"></div>
+    <div class="rnote" id="rfoot"></div>
+  </div>
+  <div id="newsTab" style="display:none">
   <div class="bar">
     <button id="rf">刷新</button>
     <span class="muted" id="meta">正在准备新闻…</span>
@@ -109,6 +184,7 @@ nav.bot a[style*="#fff"],nav.bot a[style*="fbbf24"]{color:#0b2545!important;font
       </div>
       <div class="news" id="news"></div>
     </section>
+  </div>
   </div>
 </div>
 <script>
@@ -204,6 +280,123 @@ function load(){
 $('rf').onclick=()=>{ DATA=null; load(); };
 load();
 setInterval(()=>{ if(!loading) load(); }, 20*60*1000);
+
+/* ---- 13F 排行 ---- */
+let RK=null, rKey='ret', rDir=-1, rOpen=null;
+const COLS=[['name','基金',1],['ret','3 年收益',0],['spark','走势',0],['value','13F 持仓市值',0],['holdings','持仓数',0],['top20_weight','前 20 占比',0],['top5','前 5 大持仓',1]];
+function money(v){ if(v==null) return '—'; if(v>=1e9) return '$'+(v/1e9).toFixed(v>=1e10?1:2)+'B'; if(v>=1e6) return '$'+(v/1e6).toFixed(0)+'M'; return '$'+Math.round(v).toLocaleString(); }
+function pct1(v){ return v==null?'—':v.toFixed(1)+'%'; }
+function retOK(f){ return f.ret && f.ret.ok; }
+function retCell(f){
+  if(!retOK(f)) return '<div class="rv" style="color:#64748b">—</div><div class="ra">'+(f.ret_skip_reason?'不计算':(f.ret?('覆盖 ' + f.ret.coverage.toFixed(0) + '%'):'数据不足'))+'</div>';
+  const t=f.ret.total;
+  return '<div class="rv'+(t<0?' neg':'')+'">'+(t>0?'+':'')+t.toFixed(1)+'%</div><div class="ra">'+(f.ret.ann>0?'+':'')+f.ret.ann.toFixed(1)+'%/年</div>';
+}
+function spark(f,w,h){
+  if(!retOK(f) || !f.ret.curve || f.ret.curve.length<2) return '<span class="muted">—</span>';
+  const ys=f.ret.curve.map(p=>p[1]); const mn=Math.min(...ys), mx=Math.max(...ys); const rg=(mx-mn)||1;
+  const pts=ys.map((y,i)=>((i/(ys.length-1))*(w-4)+2).toFixed(1)+','+(h-2-((y-mn)/rg)*(h-4)).toFixed(1)).join(' ');
+  const col=ys[ys.length-1]>=ys[0]?'#059669':'#dc2626';
+  return '<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" aria-label="模拟走势"><polyline fill="none" stroke="'+col+'" stroke-width="1.6" points="'+pts+'"/></svg>';
+}
+function t5(f){ return '<div class="t5">'+(f.top5||[]).map(x=>'<span><b>'+esc(x.sym||'—')+'</b><i>'+pct1(x.weight)+'</i></span>').join('')+'</div>'; }
+function fname(f){ return '<div class="fn"><div class="ini">'+esc(f.initials)+'</div><div><div class="nm">'+esc(f.name)+'</div><div class="mg">'+esc(f.manager)+'</div></div></div>'; }
+function sortVal(f,k){
+  if(k==='name') return f.name.toLowerCase();
+  if(k==='ret') return retOK(f)?f.ret.total:-Infinity;
+  return f[k]==null?-Infinity:f[k];
+}
+function filtered(){
+  const q=($('rq').value||'').trim().toLowerCase();
+  let rows=(RK.funds||[]).filter(f=>{
+    if(!q) return true;
+    if(f.name.toLowerCase().includes(q) || (f.manager||'').toLowerCase().includes(q)) return true;
+    return (f.tickers||[]).some(t=>t.toLowerCase()===q) || (f.top20||[]).some(h=>(h.name||'').toLowerCase().includes(q) && q.length>=3);
+  });
+  rows.sort((a,b)=>{ const x=sortVal(a,rKey), y=sortVal(b,rKey); if(x<y) return -1*rDir; if(x>y) return 1*rDir; return a.name.localeCompare(b.name); });
+  return rows;
+}
+function detail(f){
+  const r=f.ret;
+  let rh='';
+  if(f.ret_skip_reason) rh='3 年模拟：—　'+esc(f.ret_skip_reason)+'。';
+  else if(r){
+    rh='3 年模拟：'+(r.ok?((r.total>0?'+':'')+r.total.toFixed(1)+'%，年化 '+(r.ann>0?'+':'')+r.ann.toFixed(1)+'%'):'—（价格覆盖不足）')
+      +'　区间 '+esc(r.start)+' → '+esc(r.end)+'　价格覆盖 '+r.coverage.toFixed(1)+'%（最低一段 '+r.min_coverage.toFixed(1)+'%）　<span class="muted">按 13F 持仓模拟，不是基金真实收益</span>';
+  }
+  const amd=(f.amendments||[]).length? '　修正/补充申报：'+f.amendments.map(a=>esc((a.kind==='restatement'?'重述 ':'补充新持仓 ')+a.filed)).join('、'):'';
+  const rows=(f.top20||[]).map(h=>'<tr><td>'+h.rank+'</td><td class="l"><b>'+esc(h.sym||'—')+'</b></td><td class="l">'+esc(h.name)+'</td><td>'+money(h.value)+'</td><td>'+pct1(h.weight)+'</td><td>'+(h.shares||0).toLocaleString()+'</td><td>'+(h.prev_weight==null?'—':pct1(h.prev_weight))+'</td><td>'+esc(h.chg)+'</td></tr>').join('');
+  const ex=(f.exited||[]).length? '<div class="meta" style="margin-top:6px">上季持有、本季已不在申报中：'+f.exited.map(x=>esc(x.sym||x.name)+'（上季 '+pct1(x.prev_weight)+'）').join('、')+'</div>':'';
+  return '<div class="det"><h3>'+esc(f.name)+' · '+esc(f.manager)+'</h3>'
+    +'<div class="meta">报告期 '+esc(f.period)+'　提交日 '+esc(f.filed)+'　'+esc(f.form)+'　CIK '+esc(f.cik)+'　<a href="'+esc(f.source_url)+'" target="_blank" rel="noopener">13f.info</a>　<a href="'+esc(f.sec_url)+'" target="_blank" rel="noopener">SEC 原文</a>'+amd
+    +'<br>13F 持仓市值 '+money(f.value)+'（不含期权、债券本金、权证）　持仓 '+f.holdings+' 个　期权行 '+f.opt_rows+' 条'
+    +(f.opt_rows? '（期权名义市值 '+money(f.opt_value)+'，未计入）':'')
+    +'<br>'+rh+((f.rebalance_notes||[]).length?'<br>'+f.rebalance_notes.map(esc).join('；'):'')+'<br>下表为前 20 大持仓；“股数变化”是与上季（'+esc(f.prev_period||'—')+'）申报股数相比。</div>'
+    +'<div style="overflow-x:auto"><table class="hd"><thead><tr><th>#</th><th class="l">代码</th><th class="l">名称</th><th>市值</th><th>占比</th><th>股数</th><th>上季占比</th><th>股数变化</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+ex+'</div>';
+}
+function renderRank(){
+  if(!RK) return;
+  const rows=filtered();
+  $('rcount').textContent=rows.length+' / '+(RK.funds||[]).length+' 家';
+  const arrow=k=>k===rKey?'<span class="ar">'+(rDir<0?'▼':'▲')+'</span>':'';
+  $('rkt').tHead.innerHTML='<tr>'+COLS.map(c=>'<th class="'+(c[2]?'l':'')+'" data-k="'+c[0]+'">'+c[1]+(c[0]==='spark'?'':arrow(c[0]))+'</th>').join('')+'</tr>';
+  $('rkt').tBodies[0].innerHTML=rows.map(f=>{
+    const open=rOpen===f.id;
+    return '<tr class="fr'+(open?' open':'')+'" data-id="'+esc(f.id)+'"><td class="l">'+fname(f)+'</td><td>'+retCell(f)+'</td><td>'+spark(f,96,30)+'</td><td>'+money(f.value)+'</td><td>'+f.holdings+'</td><td>'+pct1(f.top20_weight)+'</td><td class="l">'+t5(f)+'</td></tr>'
+      +(open?'<tr class="det"><td colspan="7">'+detail(f)+'</td></tr>':'');
+  }).join('') || '<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">没有匹配的基金。</td></tr>';
+  $('rcards').innerHTML=rows.map(f=>{
+    const open=rOpen===f.id;
+    return '<div class="fc" data-id="'+esc(f.id)+'"><div class="top">'+fname(f)+'<div style="margin-left:auto">'+spark(f,64,26)+'</div><div class="r">'+retCell(f)+'</div></div>'
+      +'<div class="grid"><div><span>13F 持仓市值</span>'+money(f.value)+'</div><div><span>持仓数</span>'+f.holdings+'</div><div><span>前 20 占比</span>'+pct1(f.top20_weight)+'</div></div>'
+      +t5(f)+(open?detail(f):'')+'</div>';
+  }).join('') || '<div class="muted" style="padding:18px;text-align:center">没有匹配的基金。</div>';
+}
+function setSort(k){
+  if(k==='spark') return;
+  if(rKey===k) rDir=-rDir; else { rKey=k; rDir=(k==='name')?1:-1; }
+  $('rsort').value=rKey; $('rsortm').value=rKey;
+  renderRank();
+}
+$('rkt').addEventListener('click',e=>{
+  const th=e.target.closest('th'); if(th){ setSort(th.dataset.k); return; }
+  const tr=e.target.closest('tr.fr'); if(tr){ rOpen = rOpen===tr.dataset.id? null : tr.dataset.id; renderRank(); }
+});
+$('rcards').addEventListener('click',e=>{
+  if(e.target.closest('a')) return;
+  const c=e.target.closest('.fc'); if(!c) return;
+  if(e.target.closest('.det')) return;
+  rOpen = rOpen===c.dataset.id? null : c.dataset.id; renderRank();
+});
+$('rq').addEventListener('input',renderRank);
+$('rsort').onchange=()=>{ rKey=$('rsort').value; rDir=(rKey==='name')?1:-1; $('rsortm').value=rKey; renderRank(); };
+$('rsortm').onchange=()=>{ rKey=$('rsortm').value; rDir=(rKey==='name')?1:-1; $('rsort').value=rKey; renderRank(); };
+function showTab(which){
+  const news=which==='news';
+  $('newsTab').style.display=news?'block':'none';
+  $('rank').style.display=news?'none':'block';
+  $('tabNews').classList.toggle('on',news);
+  $('tabRank').classList.toggle('on',!news);
+  try{ history.replaceState(null,'',news?'#news':'#rank'); }catch(e){}
+}
+$('tabNews').onclick=()=>showTab('news');
+$('tabRank').onclick=()=>showTab('rank');
+if(location.hash==='#news') showTab('news');
+fetch('/funds/13f',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+  if(d.error){ $('rnote').textContent='13F 排行加载失败：'+d.error; return; }
+  RK=d;
+  const filed=[...new Set((d.funds||[]).map(f=>f.filed))].sort();
+  $('rnote').innerHTML='<b>按 13F 持仓模拟，不是基金真实收益。</b>13F 只披露季度末的美股多头（含部分 ADR 和 ETF），滞后约 45 天，不含空头、现金和大部分非美持仓。'
+    +'“3 年收益”是把每季申报的多头持仓从提交日持有到下一季提交日、按申报市值加权计算的模拟结果；期权（Put/Call 行）、债券和权证不计入。价格覆盖不足的显示“—”。'
+    +'<br>报告期 <b>'+esc(d.period)+'</b>　提交日 '+esc(filed[0]||'—')+(filed.length>1?' ～ '+esc(filed[filed.length-1]):'')+'　价格截至 '+esc(d.price_end)+'　数据生成 '+esc(d.built_bj)+'（北京时间）'
+    +'<br>来源：'+esc(d.source)+'。点击一行查看前 20 大持仓和与上季相比的股数变化。';
+  const dr=(d.dropped||[]).map(x=>esc(x.name)+'：'+esc(x.reason)).join('；');
+  $('rfoot').innerHTML='13F 持仓市值是申报的多头持仓市值，不是基金总资产（AUM）。前 20 占比、前 5 大持仓按不含期权的多头市值计算。'
+    +'<br>Citadel、Millennium、Renaissance、Bridgewater、Point72、D.E. Shaw 只列持仓，3 年模拟收益显示“—”：持仓数千个，且期权和套保仓位占比高，按 13F 多头复制的收益容易失真。'
+    +(dr?'<br>未列入：'+dr+'。':'')
+    +'<br>模拟区间从 2023 年第三季报告的提交日开始，到最新收盘日结束；同一区间 SPY（含分红调整）'+(d.spy_same_window==null?'—':((d.spy_same_window>0?'+':'')+d.spy_same_window.toFixed(1)+'%'))+'，仅作参照。';
+  renderRank();
+}).catch(e=>{ $('rnote').textContent='13F 排行加载失败：'+e; });
 </script>
 </body>
 </html>
