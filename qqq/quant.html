@@ -1403,7 +1403,12 @@ button,select,input{font-family:inherit;font-size:inherit;color:inherit}
   function renderLevels(d){
     const lv = d.levels || {};
     const opt = d.options || {};
-    $('lvlSrc').textContent = opt.chain_source === 'spy-proxy' ? 'SPY代理' : (opt.ok ? 'OPRA' : '--');
+    const cs = opt.chain_source || '';
+    $('lvlSrc').textContent = cs === 'futu' ? (opt.source || '富途 SPXW 期权链 + 长桥现货')
+      : (cs === 'futu-stale' ? '富途 SPXW 数据已过期'
+      : (cs === 'futu-unavailable' ? '富途 SPXW 数据不可用'
+      : (cs === 'spy-proxy' ? 'SPY代理' : (opt.ok ? 'OPRA' : '--'))));
+    $('lvlSrc').title = opt.approx || '';
     const spot = lv.spot;
     const dist = v => (v != null && spot) ? (((v - spot) / spot * 100 >= 0 ? '+' : '') + ((v - spot)/spot*100).toFixed(2) + '% (' + (v-spot>=0?'+':'') + (v-spot).toFixed(2) + ')') : '--';
 

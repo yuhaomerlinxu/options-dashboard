@@ -549,6 +549,198 @@ def _fetch_options_bundle(sym: str, spot: float, spy_spot: float | None, expiry_
     return _cached(("quant_opt_bundle", sym, expiry_req or "near"), _ttl(45, 300), _run, stale_ok=True)
 
 
+
+# ── SPX: Futu SPX/SPXW chain pushed from the box (same snapshot as /strategy) ──
+
+FUTU_LABEL = "富途 SPXW 期权链 + 长桥现货"
+
+
+def _futu_snapshot_state() -> tuple[dict | None, dict]:
+    """Return (snapshot_or_None, dict status). Snapshot is None when missing or stale."""
+    try:
+        import spx_snapshot as S
+        snap = S.get_snap()
+        st = S.status()
+    except Exception as e:
+        return None, {"present": False, "fresh": False, "error": type(e).__name__}
+    if not snap or not st.get("fresh"):
+        return None, st
+    return snap, st
+
+
+def _futu_unavailable(st: dict, reason: str) -> dict:
+    pushed = st.get("pushed_bj")
+    msg = reason + (f"（最近一次富途推送 {pushed} 北京时间）" if pushed else "")
+    return {
+        "ok": False,
+        "chain_source": "futu-stale" if st.get("present") else "futu-unavailable",
+        "source": "富途 SPXW 期权链不可用",
+        "approx": msg + "；SPX 期权指标暂不显示，不用 SPY 代理替代",
+        "futu_pushed_bj": pushed,
+        "futu_asof_bj": st.get("asof_bj"),
+        "error": msg,
+        "levels": {},
+    }
+
+
+def _fetch_spx_futu_bundle(spot: float | None, expiry_req: str | None = None) -> dict:
+    """SPX option panels from the pushed Futu snapshot. Never falls back to SPY."""
+    snap, st = _futu_snapshot_state()
+    if not snap:
+        if st.get("present"):
+            return _futu_unavailable(st, "富途 SPXW 数据已过期")
+        return _futu_unavailable(st, "富途 SPXW 数据缺失")
+    pushed = snap.get("pushed_bj")
+    qb = snap.get("quant") if isinstance(snap.get("quant"), dict) else None
+    pl = snap.get("payload") if isinstance(snap.get("payload"), dict) else None
+    if pl and pl.get("chain_source") not in (None, "futu"):
+        pl = None
+    if not qb and not pl:
+        return _futu_unavailable(st, "富途 SPXW 快照里没有期权链明细")
+
+    src = qb or pl or {}
+    expiry = src.get("expiry") or snap.get("expiry")
+    used = list((qb or {}).get("expiries_used") or [])
+    if expiry_req and expiry and str(expiry_req)[:10] != str(expiry)[:10] and str(expiry_req)[:10] not in used:
+        out = _futu_unavailable(st, f"富途 SPXW 推送快照只有到期日 {expiry}，没有 {expiry_req}")
+        out["expiry"] = expiry
+        out["exps"] = [expiry] if expiry else []
+        return out
+
+    levels_src = (qb or {}).get("levels") or (pl or {}).get("levels") or {}
+    strikes = (qb or {}).get("strikes") or []
+
+    def _oi_at(strike, field):
+        if strike is None:
+            return None
+        for r in strikes:
+            try:
+                if abs(float(r["k"]) - float(strike)) < 0.01:
+                    return int(r.get(field) or 0)
+            except (TypeError, ValueError, KeyError):
+                continue
+        return None
+
+    cw = levels_src.get("call_wall")
+    pw = levels_src.get("put_wall")
+    cw_oi = (qb or {}).get("call_wall_oi")
+    pw_oi = (qb or {}).get("put_wall_oi")
+    if cw_oi is None:
+        cw_oi = _oi_at(cw, "oi_c")
+    if pw_oi is None:
+        pw_oi = _oi_at(pw, "oi_p")
+
+    atm_iv = (qb or {}).get("atm_iv")
+    if atm_iv is None:
+        atm_iv = (pl or {}).get("atm_iv")
+    if atm_iv is None:
+        atm_iv = snap.get("atm_iv")
+    use_spot = float(spot) if spot else None
+    # Same formula as the Longbridge path: spot x ATM IV x sqrt(1/252).
+    em_1d = round(use_spot * atm_iv * math.sqrt(1.0 / 252.0), 2) if (atm_iv and use_spot) else None
+
+    levels_out = {
+        "spot": _f(use_spot, 2),
+        "call_wall": _f(cw, 2),
+        "call_wall_oi": cw_oi,
+        "put_wall": _f(pw, 2),
+        "put_wall_oi": pw_oi,
+        "zero_gamma": _f(levels_src.get("zero_gamma"), 2),
+        "max_gamma": _f(levels_src.get("gamma_peak"), 2),
+        "core_magnet": _f(levels_src.get("core_magnet"), 2),
+        "major_pos": _f(levels_src.get("major_pos"), 2),
+        "major_neg": _f(levels_src.get("major_neg"), 2),
+        "max_pain": _f(levels_src.get("max_pain"), 2),
+        "support": _f(levels_src.get("support"), 2),
+        "resist": _f(levels_src.get("resist"), 2),
+        "gex_oi_total": _f(levels_src.get("gex_oi_total"), 2),
+        "gex_vol_total": _f(levels_src.get("gex_vol_total"), 2),
+        "dex_total": _f(levels_src.get("dex_total"), 2),
+        "em_1d": em_1d,
+    }
+
+    if strikes:
+        by = {}
+        for r in strikes:
+            try:
+                by[float(r["k"])] = r
+            except (TypeError, ValueError, KeyError):
+                continue
+        heatmap = _build_gex_heatmap(by, use_spot or float(src.get("spot") or 0) or 0.0)
+    else:
+        bars = []
+        for b in (pl or {}).get("gex_bars") or []:
+            bars.append({
+                "k": b.get("k"), "gex_oi": round(float(b.get("gex_oi") or 0.0), 2),
+                "gex_vol": round(float(b.get("gex_vol") or 0.0), 2),
+                "dex": round(float(b.get("dex") or 0.0), 2),
+                "oi_c": None, "oi_p": None, "vol_c": None, "vol_p": None,
+                "iv_c": None, "iv_p": None,
+            })
+        heatmap = {
+            "bars": bars,
+            "max_abs_oi": round(max((abs(b["gex_oi"]) for b in bars), default=0.0), 2),
+            "max_abs_vol": round(max((abs(b["gex_vol"]) for b in bars), default=0.0), 2),
+            "max_abs_dex": round(max((abs(b["dex"]) for b in bars), default=0.0), 2),
+        }
+
+    quotes = (qb or {}).get("quotes") or []
+    near = (qb or {}).get("nearest_expiry") or expiry
+    flow_rows = [{
+        "strike_price": q.get("strike"),
+        "direction": q.get("cp") or "C",
+        "volume": q.get("volume") or 0,
+        "open_interest": q.get("oi") or 0,
+        "implied_volatility": q.get("iv"),
+        "last": q.get("last"),
+    } for q in quotes if q.get("strike") is not None and (not near or q.get("expiry") == near)]
+    if flow_rows:
+        flow = _build_unusual_flow(flow_rows, str(near or ""), 1.0)
+        flow["label"] = "富途 SPXW 期权链 · " + str(flow.get("label") or "").split(" · ", 1)[-1]
+    else:
+        flow = {
+            "label": "富途 SPXW 逐合约明细暂不可用", "basis": "none",
+            "total_call_vol": 0, "total_put_vol": 0, "total_call_oi": 0, "total_put_oi": 0,
+            "pc_vol_ratio": None, "pc_oi_ratio": None, "n_contracts": 0, "rows": [],
+        }
+
+    smile = (qb or {}).get("smile") or (pl or {}).get("smile") or []
+    today_et = datetime.now(ET).date()
+    try:
+        dte = max((datetime.fromisoformat(str(expiry)[:10]).date() - today_et).days, 0)
+    except Exception:
+        dte = None
+    asof = snap.get("asof_bj") or st.get("asof_bj")
+    label = FUTU_LABEL
+    if pushed:
+        label += f" · 富途推送 {pushed} 北京"
+    return {
+        "ok": True,
+        "chain_source": "futu",
+        "source": label,
+        "approx": FUTU_LABEL + (f" · 富途推送 {pushed} 北京时间" if pushed else "")
+                   + (f" · 数据截至 {asof} 北京时间" if asof else "")
+                   + (f" · 到期 {expiry}" if expiry else "")
+                   + (("（GEX 含 " + "、".join(used) + "）") if len(used) > 1 else ""),
+        "futu_pushed_bj": pushed,
+        "futu_asof_bj": asof,
+        "futu_detail": bool(qb),
+        "expiry": expiry,
+        "exps": [expiry] if expiry else [],
+        "expiries_used": used,
+        "dte": dte,
+        "n_contracts": (qb or {}).get("n_contracts") or (pl or {}).get("n_contracts") or 0,
+        "spot_used": _f(use_spot, 2),
+        "scale": 1.0,
+        "levels": levels_out,
+        "gex_heatmap": heatmap,
+        "unusual_flow": flow,
+        "atm_iv": _f(atm_iv, 4),
+        "em_1d": em_1d,
+        "smile": smile,
+    }
+
+
 # ── Volatility, HV20, VIX sparkline, IV Radar ───────────────────────────────
 
 def _hv20_from_closes(closes: list[float]) -> float | None:
@@ -675,6 +867,12 @@ def _fetch_iv_radar(core_quotes: dict, active_sym: str, active_atm_iv: float | N
                 if s == active_sym and active_atm_iv is not None:
                     atm_iv = active_atm_iv
                     iv_src = "期权链"
+                elif s == "SPX":
+                    # SPX IV comes from the pushed Futu SPX/SPXW snapshot, never the SPY proxy.
+                    fb = _fetch_spx_futu_bundle(None)
+                    if fb.get("ok") and fb.get("atm_iv") is not None:
+                        atm_iv = fb.get("atm_iv")
+                        iv_src = "富途 SPXW"
                 else:
                     # Check if we already cached this symbol's options bundle
                     with _CACHE_LK:
@@ -780,7 +978,11 @@ def payload(symbol: str = "QQQ", tf: str = "5m", expiry: str | None = None) -> d
     opt_bundle: dict = {"ok": False, "error": "缺少现价", "chain_source": "unavailable"}
     hv20 = None
     if spot:
-        f_opt = _POOL.submit(_fetch_options_bundle, sym, float(spot), float(spy_spot) if spy_spot else None, expiry)
+        if sym == "SPX":
+            # SPX options come only from the pushed Futu SPX/SPXW snapshot (same as /strategy).
+            f_opt = _POOL.submit(_fetch_spx_futu_bundle, float(spot), expiry)
+        else:
+            f_opt = _POOL.submit(_fetch_options_bundle, sym, float(spot), float(spy_spot) if spy_spot else None, expiry)
         f_hv = _POOL.submit(_fetch_hv20, sym)
         try:
             opt_bundle = f_opt.result(timeout=22)
@@ -826,6 +1028,9 @@ def payload(symbol: str = "QQQ", tf: str = "5m", expiry: str | None = None) -> d
             "source": opt_bundle.get("source") or "unavailable",
             "chain_source": opt_bundle.get("chain_source") or "unavailable",
             "approx": opt_bundle.get("approx"),
+            "futu_pushed_bj": opt_bundle.get("futu_pushed_bj"),
+            "futu_asof_bj": opt_bundle.get("futu_asof_bj"),
+            "expiries_used": opt_bundle.get("expiries_used") or [],
             "expiry": opt_bundle.get("expiry"),
             "exps": opt_bundle.get("exps") or [],
             "dte": opt_bundle.get("dte"),

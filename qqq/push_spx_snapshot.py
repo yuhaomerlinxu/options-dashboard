@@ -135,6 +135,14 @@ def build_snapshot():
             doc['fly_chain'] = fc
     except Exception as e:
         _log('fly_chain skipped: ' + type(e).__name__ + ': ' + str(e)[:160])
+    try:
+        qb = build_quant_block(est.get('spot'), payload)
+        if qb:
+            doc['quant'] = qb
+        else:
+            _log('quant block skipped: futu chain unavailable')
+    except Exception as e:
+        _log('quant block skipped: ' + type(e).__name__ + ': ' + str(e)[:160])
     return doc
 
 
@@ -166,6 +174,87 @@ def build_fly_chain(spot):
         'fetched_bj': data.get('fetched_at_bj') or datetime.now(BJ).strftime('%Y-%m-%d %H:%M:%S'),
         'expiries': sorted({r[0] for r in rows}),
         'quotes': rows,
+    }
+
+
+
+def build_quant_block(spot, payload=None):
+    """Per-strike Futu SPX/SPXW data for the /quant page. Read-only quotes.
+
+    Levels come from the strategy payload computed in the same push cycle, so
+    /quant and /strategy show the same Futu levels. ``by`` keeps the call/put
+    OI and volume split; ``quotes`` keeps per-contract rows for the flow panel.
+    Returns None when the Futu chain is unavailable (never a SPY proxy).
+    """
+    import futu_spx as F
+    if not spot:
+        return None
+    data = F.load_spx_chain(spot=float(spot))
+    if not data or data.get('error') or not data.get('by'):
+        return None
+    by = data['by']
+    strikes = []
+    for k in sorted(by):
+        r = by[k]
+        strikes.append({
+            'k': round(float(k), 2),
+            'gex_oi': round(float(r.get('gex_oi') or 0.0), 2),
+            'gex_vol': round(float(r.get('gex_vol') or 0.0), 2),
+            'dex': round(float(r.get('dex') or 0.0), 2),
+            'oi_c': int(r.get('oi_c') or 0),
+            'oi_p': int(r.get('oi_p') or 0),
+            'vol_c': int(r.get('vol_c') or 0),
+            'vol_p': int(r.get('vol_p') or 0),
+            'iv_c': None if r.get('iv_c') is None else round(float(r['iv_c']), 4),
+            'iv_p': None if r.get('iv_p') is None else round(float(r['iv_p']), 4),
+        })
+    quotes = []
+    for q in data.get('quotes') or []:
+        if q.get('strike') is None or not q.get('expiry'):
+            continue
+        quotes.append({
+            'expiry': q['expiry'], 'strike': q['strike'], 'cp': q.get('cp'),
+            'product': q.get('product'),
+            'oi': int(q.get('oi') or 0), 'volume': int(float(q.get('volume') or 0)),
+            'iv': None if q.get('iv') is None else round(float(q['iv']), 4),
+            'last': q.get('last'), 'bid': q.get('bid'), 'ask': q.get('ask'),
+        })
+    pl = payload if isinstance(payload, dict) and payload.get('chain_source') == 'futu' else None
+    levels = dict((pl or {}).get('levels') or {})
+    if not levels:
+        import strategyapi as ST
+        _, _, _, _, levels, _, _ = ST._futu_levels_and_by(float(spot), [], data)
+        levels = {k: (round(v, 2) if isinstance(v, float) and k not in ('gex_oi_total', 'gex_vol_total', 'dex_total') else v)
+                  for k, v in levels.items()}
+    levels['call_wall'] = data.get('call_wall') if data.get('call_wall') is not None else levels.get('call_wall')
+    levels['put_wall'] = data.get('put_wall') if data.get('put_wall') is not None else levels.get('put_wall')
+    if data.get('zero_gamma') is not None:
+        levels['zero_gamma'] = data.get('zero_gamma')
+
+    def _oi_at(strike, field):
+        if strike is None:
+            return None
+        for r in strikes:
+            if abs(r['k'] - float(strike)) < 0.01:
+                return r[field]
+        return None
+
+    return {
+        'chain_source': 'futu',
+        'spot': float(spot),
+        'fetched_bj': data.get('fetched_at_bj'),
+        'expiry': (pl or {}).get('expiry') or data.get('nearest_expiry'),
+        'nearest_expiry': data.get('nearest_expiry'),
+        'expiries_used': data.get('expiries_used') or [],
+        'n_contracts': data.get('n_used') or len(quotes),
+        'levels': levels,
+        'levels_from': 'strategy_payload' if pl else 'futu_chain',
+        'call_wall_oi': _oi_at(levels.get('call_wall'), 'oi_c'),
+        'put_wall_oi': _oi_at(levels.get('put_wall'), 'oi_p'),
+        'atm_iv': (pl or {}).get('atm_iv') if (pl or {}).get('atm_iv') is not None else data.get('atm_iv'),
+        'smile': (pl or {}).get('smile') or [{'k': r['k'], 'call': r['iv_c'], 'put': r['iv_p']} for r in strikes if r['iv_c'] or r['iv_p']],
+        'strikes': strikes,
+        'quotes': quotes,
     }
 
 

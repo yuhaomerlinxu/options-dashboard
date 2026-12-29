@@ -127,6 +127,10 @@ def validate(doc):
     fc = doc.get('fly_chain')
     if isinstance(fc, dict) and isinstance(fc.get('quotes'), list):
         clean['fly_chain'] = fc
+    # Per-strike Futu data for /quant. Optional.
+    qb = doc.get('quant')
+    if isinstance(qb, dict) and str(qb.get('chain_source') or '').lower() == 'futu' and isinstance(qb.get('strikes'), list):
+        clean['quant'] = qb
     return clean, None
 
 
