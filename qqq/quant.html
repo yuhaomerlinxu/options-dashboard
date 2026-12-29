@@ -224,6 +224,41 @@ table.dt td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line-
   .card-hdr{padding:6px 8px}
   .legend-row{gap:6px;font-size:10.5px}
 }
+
+#sqCanvasBox{height:190px}
+.sq-readout{padding:6px 11px;font-size:12px;color:var(--ink2);line-height:1.5;border-bottom:1px solid var(--line-soft);overflow-wrap:anywhere}
+.sq-legend{display:flex;flex-wrap:wrap;gap:4px 12px;padding:7px 11px;font-size:11px;color:var(--ink2);border-top:1px solid var(--line-soft)}
+.sq-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.sq-sq{display:inline-block;width:9px;height:9px;border-radius:1px}
+.sq-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;vertical-align:middle}
+.sq-sep{margin-left:6px;font-weight:700}
+.sq-table-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;padding:8px 11px;background:var(--card-alt);border-top:1px solid var(--line-soft);font-size:12px;color:var(--navy)}
+.sq-table-title span{font-size:11px;color:var(--muted)}
+.sq-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;color:var(--ink)}
+.sq-table th{padding:6px 5px;text-align:center;background:var(--card-alt);color:var(--muted);font-weight:700;border-bottom:1px solid var(--line)}
+.sq-table th:first-child,.sq-table td:first-child{width:54px;text-align:left;padding-left:10px;font-weight:800}
+.sq-table td{padding:7px 5px;text-align:center;vertical-align:top;border-bottom:1px solid var(--line-soft);line-height:1.45;overflow-wrap:anywhere}
+.sq-table td.sq-current{background:#eaf6fc}
+.sq-table .sq-sub{font-size:11px;color:var(--muted)}
+.sq-table .sq-main{font-weight:700}
+.sq-duration-phone{display:none!important}
+.sq-warn{color:#b45309!important;font-weight:700}
+.sq-explain{padding:8px 11px 10px;font-size:11.5px;line-height:1.65;color:var(--muted);overflow-wrap:anywhere}
+.sq-explain p{margin:0 0 3px}
+.sq-explain a{color:#0369a1}
+#squeezeCard .sub-badge{white-space:normal;border-radius:10px}
+@media(max-width:680px){
+ .sq-duration-full{display:none!important}
+ .sq-duration-phone{display:block!important}
+ #sqCanvasBox{height:175px}
+ .sq-table{font-size:10.5px}
+ .sq-table th:first-child,.sq-table td:first-child{width:34px;padding-left:4px;font-size:10px}
+ .sq-table td,.sq-table th{padding:5px 2px}
+ .sq-table td:first-child{padding-left:4px}
+ .sq-table .sq-sub{font-size:10px}
+ .sq-legend{gap:4px 8px;padding:6px 8px;font-size:10.5px}
+ .sq-sep{margin-left:0}
+}
 </style>
 </head>
 <body>
@@ -303,7 +338,44 @@ table.dt td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line-
       </div>
     </div>
 
-    <div class="card">
+<div class="card" id="squeezeCard">
+      <div class="card-hdr">
+        <div class="card-title">
+          <span id="sqTitle">波动挤压与动能 · SPX · 5m</span>
+          <span class="sub-badge" id="sqMeta">加载中</span>
+        </div>
+        <div class="legend-row">
+          <button class="chip active" type="button" data-sqsession="rth">常规时段</button>
+          <button class="chip" type="button" data-sqsession="all">包含盘前盘后</button>
+        </div>
+      </div>
+      <div class="sq-readout" id="sqReadout">—</div>
+      <div class="canvas-box" id="sqCanvasBox"><canvas id="sqCanvas" aria-label="波动挤压与动能图"></canvas></div>
+      <div class="sq-legend">
+        <span><i class="sq-sq" style="background:#08a9bd"></i>正动能上升</span>
+        <span><i class="sq-sq" style="background:#2563a6"></i>正动能未上升</span>
+        <span><i class="sq-sq" style="background:#f5a3a3"></i>负动能上升</span>
+        <span><i class="sq-sq" style="background:#dc4545"></i>负动能未上升</span>
+        <span class="sq-sep">挤压：</span>
+        <span><i class="sq-dot" style="background:#94a3b8"></i>无挤压</span>
+        <span><i class="sq-dot" style="background:#163b5c"></i>低</span>
+        <span><i class="sq-dot" style="background:#dc4b4b"></i>中</span>
+        <span><i class="sq-dot" style="background:#e89b0c"></i>高</span>
+      </div>
+      <div class="sq-table-title"><b>多周期状态</b><span id="sqTableMeta">时间为 K 线开始时间（北京时间）；* 表示未收盘 K 线</span></div>
+      <table class="sq-table" id="sqTable">
+        <thead><tr><th>标的</th><th>5分钟</th><th>15分钟</th><th>1小时</th><th>日线</th></tr></thead>
+        <tbody id="sqBody"><tr><td colspan="5">加载中</td></tr></tbody>
+      </table>
+      <div class="sq-explain">
+        <p><b>读法：</b>布林带完全缩进肯特纳通道内，表示波动收窄（挤压中）。通道越窄，表示挤压程度越高：低、中、高分别对应 2、1.5、1 倍平均真实波幅。布林带伸出 2 倍通道后为「已释放」。柱子在零轴上方为正动能，下方为负动能；上升 / 下降是与前一根 K 线比较。这里只描述已有数据。</p>
+        <p><b>参数：</b>长度均为 20。布林带 = 收盘价简单均线 ± 2 × 总体标准差；肯特纳通道 = 同一均线 ±（1 / 1.5 / 2）× 20 根真实波幅的简单均值。动能 = 「收盘价 − [（20 根最高价 + 20 根最低价）/ 2 + 20 根收盘均线] / 2」的 20 根线性回归末端值，单位为标的价格点。持续根数统计连续处于任一挤压等级的 K 线数。</p>
+        <p id="sqSessionNote"></p>
+        <p>本页独立计算，非官方 Squeeze Pro 产品，数值不一定与付费产品一致。参考仓库：<a href="https://github.com/SailleshPawar/squeeze-pro-tradingview-versions" target="_blank" rel="noopener noreferrer">SailleshPawar/squeeze-pro-tradingview-versions</a>。基础算法参见 <a href="https://iwpfinance.com/concepts/technical-analysis/squeeze-momentum-indicator" target="_blank" rel="noopener noreferrer">挤压动能指标说明</a>。</p>
+      </div>
+    </div>
+
+        <div class="card">
       <div class="card-hdr">
         <div class="card-title">
           <span>Call / Put 累计成交权利金差（估算）</span>
@@ -1209,10 +1281,315 @@ table.dt td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line-
     $('noticeRight').textContent = '北京时间 ' + (d.updated_bj || '--');
   }
 
+
+  // ── Squeeze and momentum (values calculated by the server) ───────────────
+  const sq = {session:'rth', table:null, tableError:false, hover:null, mainHover:null,
+              loading:false, lastLoad:0, seq:0};
+  const SQ_LEVEL = ['无挤压','低位挤压','中位挤压','高位挤压'];
+  const SQ_DOT = ['#94a3b8','#163b5c','#dc4b4b','#e89b0c'];
+  const SQ_COL = {pos_up:'#08a9bd',pos_down:'#2563a6',neg_up:'#f5a3a3',neg_down:'#dc4545'};
+
+  function sqTime(t, tf){
+    if (t == null) return '—';
+    const dt = new Date(t*1000);
+    if (tf === '1D') {
+      return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(dt) + '（美东交易日）';
+    }
+    const parts = {};
+    new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
+      .formatToParts(dt).forEach(p => parts[p.type]=p.value);
+    return parts.month + '-' + parts.day + ' ' + String(Number(parts.hour)%24).padStart(2,'0') + ':' + parts.minute;
+  }
+  function sqEsc(v){
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function sqStatus(x){
+    if (!x) return 'missing';
+    if (x.status === 'stale') return 'stale';
+    if (x.status !== 'ok') return 'missing';
+    if (x.stale_after != null && Date.now()/1000 > x.stale_after) return 'stale';
+    return 'ok';
+  }
+  function sqLabel(p){
+    if (!p || p.level == null) return '—';
+    if (p.level > 0) return '挤压中 · ' + ['','低','中','高'][p.level];
+    return p.released_bars != null ? '已释放' : '无挤压';
+  }
+  function sqDuration(p){
+    if (!p || p.level == null) return '—';
+    if (p.level > 0) return '持续 ' + (p.count_partial ? '≥' : '') + p.count + ' 根';
+    if (p.released_bars != null) {
+      return '释放 ' + p.released_bars + ' 根' + (p.previous_count != null ?
+        '（前次 ' + (p.previous_partial?'≥':'') + p.previous_count + ' 根）' : '');
+    }
+    return '可用历史内无挤压';
+  }
+  function sqDirection(p){
+    if (!p || p.mom == null) return '—';
+    return p.dir === 1 ? '动能上升' : p.dir === -1 ? '动能下降' : p.dir === 0 ? '动能持平' : '—';
+  }
+  function sqMom(p){
+    if (!p || p.mom == null) return '—';
+    return (p.mom > 0 ? '+' : '') + Number(p.mom).toFixed(2);
+  }
+  function sqExtendedFallback(){
+    const d=state.data;
+    if(!d || !d.squeeze || sq.session!=='rth' || d.tf==='1D' || !state.geom)return false;
+    const bars=state.geom.bars||[];
+    const r=d.squeeze.rth, a=d.squeeze.all;
+    if(!bars.length || !r || r.status!=='ok' || !a || a.status!=='ok')return false;
+    const times=new Set((r.series||[]).map(p=>p.t));
+    return !bars.some(b=>times.has(b.t));
+  }
+  function sqCurrent(){
+    const d = state.data;
+    if (!d || !d.squeeze) return null;
+    return d.squeeze[sqExtendedFallback()?'all':sq.session] || null;
+  }
+  function sqDescribe(p, tf){
+    if (!p) return '—';
+    return sqTime(p.t,tf) + (tf==='1D'?'':' 北京') + ' ｜ ' + sqLabel(p) + ' ｜ ' + sqDuration(p) +
+      ' ｜ 动能 ' + sqMom(p) + ' ｜ ' + sqDirection(p);
+  }
+
+  function renderSqueeze(){
+    const d = state.data;
+    if (!d || !state.geom) return;
+    const x = sqCurrent();
+    const status = sqStatus(x);
+    const tf = d.tf;
+    const tfName = tf === '1D' ? '日线' : tf;
+    $('sqTitle').textContent = '波动挤压与动能 · ' + d.symbol + ' · ' + tfName;
+    const g = state.geom;
+    const {ctx,w,h} = setupCanvas($('sqCanvas'));
+    const L = g.L;
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h);
+
+    const fallback=sqExtendedFallback();
+    const sessionName = tf==='1D' ? '日线' : fallback ? '主图为扩展时段 · 本图含盘前盘后' : (sq.session==='rth'?'常规时段':'包含盘前盘后');
+    $('sqMeta').textContent = sessionName + ' · ' + ((x && x.source) || '—');
+    document.querySelectorAll('[data-sqsession]').forEach(b=>{
+      b.classList.toggle('active',b.dataset.sqsession===sq.session);
+      b.setAttribute('aria-pressed',String(b.dataset.sqsession===sq.session));
+    });
+    $('sqSessionNote').textContent =
+      (sq.session==='rth'
+        ? '时段：图和多周期表的所有标的、所有分钟及小时周期都只用常规交易时段（美东 09:30–16:00，提前收盘日截至 13:00），盘前、盘后和隔夜 K 线不参与计算。'
+        : '时段：图和多周期表均使用数据源返回的全部 K 线，包括盘前、盘后和隔夜；SPX 通常只有常规时段数据。') +
+      '日线使用数据源的日 K 线。最后一根 K 线若尚未收盘，也会计入，数值会随价格变化；只用当前及之前的 K 线。常规时段休市时显示上一交易时段的数据。' +
+      (sq.session==='rth'?'若主图当前只显示盘前、盘后或隔夜 K 线，上方指标图会暂时改用包含扩展时段的 K 线，并在标题旁注明；多周期表仍保持常规时段。':'');
+
+    const map = new Map(((x && x.series)||[]).map(p=>[p.t,p]));
+    const mainBars = g.bars || [];
+    const selectedT = sq.hover != null ? sq.hover : sq.mainHover;
+    if (status==='stale') {
+      $('sqReadout').innerHTML = '<span class="sq-warn">过期</span> · 数据时间 ' + sqEsc(sqTime(x.t,tf)) + (tf==='1D'||x.t==null?'':' 北京');
+    } else if (status==='missing') {
+      $('sqReadout').textContent = '— · ' + ((x && x.reason)||'暂无数据') +
+        (x && x.t != null ? ' · ' + sqTime(x.t,tf) + (tf==='1D'?'':' 北京') : '');
+    } else {
+      const selected = selectedT != null ? map.get(selectedT) : x.latest;
+      const p = selected || (selectedT != null ? null : x.latest);
+      let txt = p ? sqDescribe(p,tf) : (selectedT != null ? sqTime(selectedT,tf)+' 北京 ｜ —' : '—');
+      if (p && p.t===x.t) txt += x.in_progress && Date.now()/1000 < x.end ? ' ｜ 未收盘 K 线' : ' ｜ 已收盘 K 线';
+      $('sqReadout').textContent=(selectedT!=null?'查看：':'最新：')+txt;
+    }
+
+    const top=12, bottomAxis=22, dotH=25;
+    const bottom=h-bottomAxis-dotH;
+    const points = status==='ok' ? mainBars.map(b=>map.get(b.t)).filter(p=>p && p.level!=null) : [];
+    let maxAbs=0;
+    points.forEach(p=>{if(p.mom!=null)maxAbs=Math.max(maxAbs,Math.abs(p.mom));});
+    const scale=maxAbs>0?maxAbs:1;
+    const mid=(top+bottom)/2;
+    const yOf=v=>mid-v/scale*((bottom-top)/2 - 4);
+
+    ctx.strokeStyle='#dceef6';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(L.xBars+.5,0);ctx.lineTo(L.xBars+.5,h);ctx.stroke();
+    ctx.strokeStyle='#edf6fb';
+    [scale,-scale].forEach(v=>{
+      const y=Math.round(yOf(v))+.5;
+      ctx.beginPath();ctx.moveTo(L.padL,y);ctx.lineTo(L.padL+L.plotW,y);ctx.stroke();
+    });
+    ctx.strokeStyle='#b8cfda';ctx.setLineDash([3,3]);
+    ctx.beginPath();ctx.moveTo(L.padL,Math.round(mid)+.5);ctx.lineTo(L.padL+L.plotW,Math.round(mid)+.5);ctx.stroke();
+    ctx.setLineDash([]);
+
+    const intervals=[];
+    for(let i=1;i<mainBars.length;i++)intervals.push(mainBars[i].t-mainBars[i-1].t);
+    intervals.sort((a,b)=>a-b);
+    const nominal={ '1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'1D':86400 }[tf]||300;
+    const spacing=intervals.length ? Math.min(nominal,intervals[Math.floor(intervals.length/2)]) : nominal;
+    const px=spacing/Math.max(1,g.tMax-g.tMin)*L.plotW;
+    const bw=Math.max(1.5,Math.min(12,px*.68));
+
+    ctx.save();
+    ctx.beginPath();ctx.rect(L.padL,0,L.plotW,h-bottomAxis);ctx.clip();
+    points.forEach(p=>{
+      const xx=g.xOf(p.t);
+      if(p.mom!=null){
+        ctx.fillStyle=SQ_COL[p.color]||'#94a3b8';
+        const yy=yOf(p.mom);
+        ctx.fillRect(xx-bw/2,Math.min(mid,yy),bw,Math.max(.7,Math.abs(yy-mid)));
+      }
+      ctx.beginPath();
+      ctx.arc(xx,bottom+dotH/2,Math.max(1.8,Math.min(3.6,bw/2+.5)),0,Math.PI*2);
+      ctx.fillStyle=SQ_DOT[p.level];ctx.fill();
+    });
+    if(selectedT!=null && status==='ok'){
+      ctx.strokeStyle='rgba(15,41,66,.45)';ctx.beginPath();
+      ctx.moveTo(g.xOf(selectedT),0);ctx.lineTo(g.xOf(selectedT),h-bottomAxis);ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.textBaseline='middle';
+    if(!points.length){
+      ctx.fillStyle=status==='stale'?'#b45309':'#6b8aa0';
+      ctx.font='600 12px sans-serif';ctx.textAlign='center';
+      let msg='—';
+      if(status==='stale')msg='过期 · '+sqTime(x.t,tf)+(tf==='1D'?'':' 北京');
+      else if(status==='ok' && mainBars.length){
+        msg=sq.session==='rth'?'主图当前显示扩展时段，无对应常规时段数据':'主图当前时段无对应数据';
+      }
+      ctx.fillText(msg,L.padL+L.plotW/2,mid,L.plotW-8);
+    }
+
+    ctx.fillStyle='#456984';
+    ctx.font=(L.compact?'10px ':'11px ')+'monospace';
+    ctx.textAlign='left';
+    if(points.length){
+      const ax=L.xPrice+5;
+      [[scale,top],[scale/2,yOf(scale/2)],[0,mid],[-scale/2,yOf(-scale/2)],[-scale,bottom]].forEach(([v,y])=>{
+        ctx.fillText(v.toFixed(2),ax,y,Math.max(20,w-ax-3));
+      });
+      ctx.textAlign='center';
+      const p=x.latest;
+      const cx=(L.xBars+L.xPrice)/2;
+      ctx.font='700 '+(L.compact?'10px ':'12px ')+'sans-serif';
+      ctx.fillStyle='#0f2942';
+      ctx.fillText(sqLabel(p),cx,mid-12,L.xPrice-L.xBars-8);
+      ctx.font=(L.compact?'10px ':'12px ')+'monospace';
+      ctx.fillText('动能 '+sqMom(p),cx,mid+10,L.xPrice-L.xBars-8);
+    }
+    ctx.fillStyle='#456984';
+    ctx.font=(L.compact?'10px ':'11px ')+'sans-serif';
+    ctx.textAlign='left';
+    ctx.fillText('挤压',L.xBars+6,bottom+dotH/2);
+
+    const yAxis=h-bottomAxis;
+    ctx.strokeStyle='#c5e4f0';
+    ctx.beginPath();ctx.moveTo(0,yAxis+.5);ctx.lineTo(w,yAxis+.5);ctx.stroke();
+    const ticks=L.compact?4:7;
+    ctx.textAlign='center';ctx.textBaseline='top';
+    ctx.font=(L.compact?'9.5px ':'10.5px ')+'var(--mono)';
+    for(let i=0;i<=ticks;i++){
+      const tt=g.tMin+(g.tMax-g.tMin)*(i/ticks);
+      const xx=g.xOf(tt);
+      if(xx<L.padL+18||xx>L.padL+L.plotW-18)continue;
+      ctx.fillText(fmtET(tt),xx,yAxis+6);
+    }
+    renderSqueezeTable();
+  }
+
+  function renderSqueezeTable(){
+    const d=state.data;
+    const rows=sq.table && sq.table.session===sq.session ? (sq.table.rows||{}) : {};
+    const body=$('sqBody');
+    if(!sq.table && !sq.tableError && (!d||!d.squeeze)) {
+      body.innerHTML='<tr><td colspan="5">加载中</td></tr>';return;
+    }
+    body.innerHTML=['SPX','QQQ','SPY'].map(sym=>{
+      const cells=['5m','15m','1h','1D'].map(tf=>{
+        let x=(rows[sym]||{})[tf];
+        const current=!!d && d.symbol===sym && d.tf===tf;
+        // Use the exact same snapshot as the chart for the selected symbol/timeframe.
+        if(current && sqCurrent() && !sqExtendedFallback())x=sqCurrent();
+        const status=sqStatus(x);
+        let content;
+        const tm=x && x.t!=null ? sqTime(x.t,tf) : '—';
+        if(status==='stale'){
+          content='<div class="sq-main sq-warn">过期</div><div class="sq-sub">'+sqEsc(tm)+(x&&x.t!=null&&tf!=='1D'?' 北京':'')+'</div>';
+        }else if(status==='missing'){
+          const waiting=!sq.table&&!sq.tableError&&!x;
+          content='<div>'+(waiting?'加载中':'—')+'</div>'+(x&&x.t!=null?'<div class="sq-sub">'+sqEsc(tm)+'</div>':'');
+        }else{
+          const p=x.latest;
+          const active=x.in_progress && Date.now()/1000<x.end;
+          const shortTime=tf==='1D'?tm.slice(5,10):tm;
+          content='<div class="sq-main"><i class="sq-dot" style="background:'+SQ_DOT[p.level]+'"></i> '+sqEsc(sqLabel(p))+'</div>'+
+            '<div class="sq-sub sq-duration-full">'+sqEsc(sqDuration(p))+'</div>'+
+            '<div class="sq-sub sq-duration-phone">'+sqEsc(p.level>0?sqDuration(p):(p.released_bars!=null?'释放 '+p.released_bars+' 根':'—'))+'</div>'+
+            '<div>'+sqEsc(sqMom(p))+'</div><div class="sq-sub">'+sqEsc(sqDirection(p))+'</div>'+
+            '<div class="sq-sub" title="'+sqEsc(x.source||'')+'">'+sqEsc(shortTime)+(active?' *':'')+'</div>';
+        }
+        return '<td class="'+(current?'sq-current':'')+'" data-sq="'+sym+'-'+tf+'">'+content+'</td>';
+      }).join('');
+      return '<tr><td>'+sym+'</td>'+cells+'</tr>';
+    }).join('');
+  }
+
+  async function loadSqueezeTable(force=false){
+    if(sq.loading)return;
+    if(!force && sq.table && sq.table.session===sq.session && Date.now()-sq.lastLoad<50000)return;
+    const session=sq.session;
+    const seq=++sq.seq;
+    sq.loading=true;
+    sq.lastLoad=Date.now();
+    try{
+      const r=await fetch('/api/quant/squeeze?session='+encodeURIComponent(session),{cache:'no-store'});
+      if(!r.ok)throw new Error(String(r.status));
+      const j=await r.json();
+      if(!j.ok)throw new Error('unavailable');
+      if(seq===sq.seq && session===sq.session){sq.table=j;sq.tableError=false;}
+    }catch(e){
+      if(seq===sq.seq){
+        sq.tableError=true;
+        if(sq.table){
+          Object.values(sq.table.rows||{}).forEach(row=>Object.values(row).forEach(x=>{if(x.status==='ok')x.status='stale';}));
+        }
+      }
+    }finally{
+      if(seq===sq.seq){
+        sq.loading=false;
+        if(state.data)renderSqueezeTable();
+      }
+    }
+  }
+
+  document.querySelectorAll('[data-sqsession]').forEach(b=>b.addEventListener('click',()=>{
+    if(sq.session===b.dataset.sqsession)return;
+    sq.session=b.dataset.sqsession;
+    sq.seq++;sq.loading=false;sq.table=null;sq.tableError=false;sq.hover=null;
+    renderSqueeze();
+    loadSqueezeTable(true);
+  }));
+
+  function sqNearest(ev,canvas){
+    if(!state.geom||!state.geom.bars.length)return null;
+    const g=state.geom, rect=canvas.getBoundingClientRect();
+    const mx=(ev.clientX-rect.left)*(g.w/Math.max(1,rect.width));
+    if(mx<g.L.padL||mx>g.L.padL+g.L.plotW)return null;
+    const t=g.tMin+(mx-g.L.padL)/g.L.plotW*(g.tMax-g.tMin);
+    return g.bars.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a,g.bars[0]).t;
+  }
+  function sqSelect(field,ev,canvas){
+    const t=sqNearest(ev,canvas);
+    if(sq[field]===t)return;
+    sq[field]=t;renderSqueeze();
+  }
+  $('sqCanvas').addEventListener('pointermove',ev=>sqSelect('hover',ev,$('sqCanvas')));
+  $('sqCanvas').addEventListener('pointerdown',ev=>sqSelect('hover',ev,$('sqCanvas')));
+  $('sqCanvas').addEventListener('pointerleave',ev=>{if(ev.pointerType!=='touch'){sq.hover=null;renderSqueeze();}});
+  $('mainCanvas').addEventListener('mousemove',ev=>sqSelect('mainHover',ev,$('mainCanvas')));
+  $('mainCanvas').addEventListener('mouseleave',()=>{sq.mainHover=null;renderSqueeze();});
+  setInterval(()=>{if(state.data && state.tab==='main')renderSqueeze();},30000);
+
   function renderAll(){
     updateHeaderAndNotice();
     if (state.tab === 'main') {
       renderMainChart();
+      renderSqueeze();
       renderDriftPanel();
       renderFlowPanel();
     } else {
@@ -1220,16 +1597,29 @@ table.dt td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line-
     }
   }
 
+  let loadSeq = 0;
   async function loadData(){
+    const seq = ++loadSeq;
     try{
       const url = '/api/quant?symbol=' + encodeURIComponent(state.sym) + '&tf=' + encodeURIComponent(state.tf);
       const r = await fetch(url, {cache: 'no-store'});
       const j = await r.json();
+      if (seq !== loadSeq) return;
+      if (!r.ok || !j || j.ok === false) throw new Error((j && j.error) || ('HTTP ' + r.status));
+      if (state.data && (state.data.symbol !== j.symbol || state.data.tf !== j.tf)) {
+        sq.hover = null; sq.mainHover = null;
+      }
       state.data = j;
       renderAll();
+      loadSqueezeTable();
     }catch(e){
+      if (seq !== loadSeq) return;
       $('noticeBar').className = 'notice-bar error';
       $('noticeLeft').textContent = '加载失败：' + (e.message || e);
+      if (state.data && state.data.squeeze) {
+        Object.values(state.data.squeeze).forEach(x => { if (x.status === 'ok') x.status = 'stale'; });
+        if (state.tab === 'main') renderSqueeze();
+      }
     }
   }
 
@@ -1282,7 +1672,7 @@ table.dt td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line-
   $('togMA').addEventListener('click', () => { state.showMA = !state.showMA; syncControls(); renderAll(); });
   $('tabMain').addEventListener('click', () => { state.tab = 'main'; syncControls(); renderAll(); });
   $('tabExt').addEventListener('click', () => { state.tab = 'ext'; syncControls(); renderAll(); });
-  $('refBtn').addEventListener('click', loadData);
+  $('refBtn').addEventListener('click', () => { sq.lastLoad=0; loadData(); });
   $('autoBtn').addEventListener('click', () => {
     state.auto = !state.auto;
     $('autoBtn').classList.toggle('on', state.auto);

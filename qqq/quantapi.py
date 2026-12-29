@@ -271,10 +271,25 @@ def _lb_kline(sym: str, tf: str) -> list[dict]:
     count_map = {"1m": 240, "5m": 220, "15m": 200, "30m": 180, "1h": 180, "1D": 180}
     period = period_map[tf]
     count = count_map[tf]
-    args = ["kline", lb, "--period", period, "--count", str(count)]
-    if tf != "1D":
-        args += ["--session", "all"]
-    raw = R5._cli_json(args, 10) or []
+    # Request more history in the same call for ETFs, whose recent candles are
+    # mostly extended-hours bars. Only the latest 180 remain in the main chart.
+    expanded = {"1m": 1000, "5m": 1000, "15m": 600, "30m": 450, "1h": 400}
+    requested = expanded.get(tf, count) if sym in ("QQQ", "SPY") else count
+
+    def _args(n):
+        a = ["kline", lb, "--period", period, "--count", str(n)]
+        if tf != "1D":
+            a += ["--session", "all"]
+        return a
+
+    try:
+        raw = R5._cli_json(_args(requested), 10) or []
+    except Exception:
+        if requested == count:
+            raise
+        raw = []
+    if not raw and requested != count:
+        raw = R5._cli_json(_args(count), 10) or []
     out = []
     for b in raw:
         try:
@@ -319,19 +334,27 @@ def _fetch_kline(sym: str, tf: str) -> dict:
         for b in bars:
             dedup[b["t"]] = b
         ordered = [dedup[k] for k in sorted(dedup)]
-        closes = [b["c"] for b in ordered]
-        ma5 = _sma(closes, 5)
-        ma10 = _sma(closes, 10)
-        ma20 = _sma(closes, 20)
+        import squeeze
+        # Preserve the original moving-average window of the main chart.
+        original_count = {"1m": 240, "5m": 220, "15m": 200, "30m": 180, "1h": 180, "1D": 180}.get(tf, 180)
+        offset = max(0, len(ordered) - original_count) if source == "Longbridge" and sym in ("QQQ", "SPY") else 0
+        closes = [b["c"] for b in ordered[offset:]]
+        ma5 = [None] * offset + _sma(closes, 5)
+        ma10 = [None] * offset + _sma(closes, 10)
+        ma20 = [None] * offset + _sma(closes, 20)
         for i, b in enumerate(ordered):
             b["ma5"] = ma5[i]
             b["ma10"] = ma10[i]
             b["ma20"] = ma20[i]
         # Keep most recent 180 bars for crisp rendering while MAs were computed on full history
         view = ordered[-180:]
-        return {"source": source, "tf": tf, "bars": view, "count": len(view), "note": note}
+        history = [dict((k, b[k]) for k in ("t", "o", "h", "l", "c", "sess")) for b in ordered]
+        return {"source": source, "tf": tf, "bars": view, "count": len(view), "note": note,
+                "_squeeze_history": history, "_fetched_at": int(time.time())}
 
-    return _cached(("quant_kline", sym, tf), _ttl(12, 60), _run, stale_ok=True)
+    key = ("quant_kline", sym, tf)
+    result = _cached(key, _ttl(12, 60), _run, stale_ok=True)
+    return result
 
 
 # ── Options Chain: GEX, Call/Put Wall, Zero Gamma, Unusual Flow, IV Smile ──
@@ -1184,16 +1207,20 @@ def payload(symbol: str = "QQQ", tf: str = "5m", expiry: str | None = None) -> d
     vix_q = quotes.get("VIX") or {}
     spot_spark = [b["c"] for b in (kline.get("bars") or [])[-36:]]
 
+    import squeeze as _squeeze
+    public_kline, squeeze_data = _squeeze.attach(kline, tf_n)
+
     return {
         "ok": True,
         "symbol": sym,
         "tf": tf_n,
+        "squeeze": squeeze_data,
         "updated_bj": now_bj.strftime("%Y-%m-%d %H:%M:%S"),
         "updated_et": now_et.strftime("%m-%d %H:%M"),
         "elapsed_ms": round((time.time() - t0) * 1000),
         "market_phase": {"phase": phase, "label": phase_label, "is_active": is_active},
         "quotes": quotes,
-        "kline": kline,
+        "kline": public_kline,
         "options": {
             "ok": bool(opt_bundle.get("ok")),
             "source": opt_bundle.get("source") or "unavailable",

@@ -422,6 +422,14 @@ class Mixin:
             except Exception as e:
                 r={'ok':False,'error':str(e)[:200]}
             self.send(200,json.dumps(r,ensure_ascii=False,default=str).encode(),'application/json; charset=utf-8')
+        elif p=='/api/quant/squeeze':
+            qs=parse_qs(urlparse(self.path).query)
+            try:
+                import squeeze
+                r=squeeze.table((qs.get('session') or ['rth'])[0])
+            except Exception:
+                r={'ok':False,'error':'挤压指标暂不可用','rows':{}}
+            self.send(200,json.dumps(r,ensure_ascii=False).encode(),'application/json; charset=utf-8')
         elif p=='/api/quant':
             qs=parse_qs(urlparse(self.path).query)
             try:
