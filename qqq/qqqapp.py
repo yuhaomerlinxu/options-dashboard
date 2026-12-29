@@ -405,6 +405,14 @@ class Mixin:
         elif p.startswith('/qqq'+'/radar'):radar.handle(self,p,'')
         elif p=='/qqq'+'/static/lwc.js':self.send(200,LWC,'application/javascript')
         elif p in ('/strength','/qqq/strength'):self.send(200,open(os.path.join(D,'strength.html'),'rb').read(),'text/html; charset=utf-8')
+        elif p=='/api/strength/live':
+            try:
+                import strengthlive
+                qs=parse_qs(urlparse(self.path).query)
+                r=strengthlive.payload(include_series=(qs.get('part') or [''])[0]!='quotes')
+            except Exception:
+                r={'ok':False,'error':'实时强弱图数据暂不可用'}
+            self.send(200,json.dumps(r,ensure_ascii=False,allow_nan=False).encode(),'application/json; charset=utf-8')
         elif p=='/api/strength':
             try:
                 import strengthapi

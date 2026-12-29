@@ -113,7 +113,46 @@ td.up{color:#15803d}td.dn{color:#b45309}
  #summary td:first-child,#summary td:last-child{grid-column:1/-1}
 }
 </style>
-</head>
+<style>
+[hidden]{display:none!important}
+.modebar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.modes{display:inline-flex;border:1px solid #b7dce9;border-radius:10px;overflow:hidden;background:#fff}
+.modes button{border:0;background:transparent;color:var(--navy);padding:9px 22px;font:inherit;font-weight:600}
+.modes button+button{border-left:1px solid #c5e4f0}
+.modes button[aria-pressed=true]{background:#0f2942;color:#fff}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.lstatus{display:inline-flex;align-items:center;border-radius:20px;padding:4px 10px;font-size:12px;line-height:1.4;border:1px solid rgba(255,255,255,.18);background:rgba(15,24,35,.45);color:#dce8ef}
+.lstatus.delayed{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+.light-status.lstatus{background:#fff;color:#23465d;border-color:#b7dce9}
+.light-status.lstatus.delayed{background:#fef3c7;color:#92400e;border-color:#e5bd59}
+.lmetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.lmetric{background:rgba(13,23,34,.32);border:1px solid rgba(255,255,255,.09);border-radius:9px;padding:9px 10px;min-width:0}
+.lmetric .k{font-size:11px;color:#c3cfda;line-height:1.4}
+.lmetric .v{font:14px var(--mono);color:#fff;margin-top:4px;overflow-wrap:anywhere}
+.lmetric .v small{font-size:11px;color:#c3cfda}
+.ltime{font-size:12px;color:#d0d9e2;line-height:1.6;margin-top:10px}
+.lnote{font-size:12px;color:#f2d9ae;line-height:1.6;margin-top:8px}
+.comp-title{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.comp-title h2{color:#fff;font-size:21px}
+.comp-legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.comp-legend .lmetric{border-top:3px solid var(--c)}
+.live-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.live-gallery figure{margin:0;min-width:0;display:flex;flex-direction:column}
+.live-gallery .outer{padding:14px;border-radius:18px;flex:1;display:flex;flex-direction:column}
+.live-gallery .glass{padding:19px 20px 14px;border-radius:14px;flex:1}
+.live-gallery .lmetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.live-gallery .symbol strong{font-size:25px}.live-gallery .value{font-size:30px}
+#live-mode .legend{margin-top:16px}
+@media(max-width:760px){
+ .stack{gap:12px}
+ .lmetrics,.live-gallery .lmetrics,.comp-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .live-gallery{grid-template-columns:minmax(0,1fr)}
+ .live-gallery .outer{padding:7px;border-radius:16px}
+ .live-gallery .glass{padding:17px 12px 12px;border-radius:12px}
+ .comp-title h2{font-size:18px}
+ .lmetric{padding:7px 8px}
+}
+</style></head>
 <body>
 <header class="topbar">
  <a class="brand" href="/strength">强弱图</a>
@@ -125,14 +164,46 @@ td.up{color:#15803d}td.dn{color:#b45309}
   <a class="nav-a" href="/funds">基金</a>
   <a class="nav-a" href="/qqq">QQQ实时</a>
  </nav>
- <span class="meta" id="meta">加载中…</span>
+ <span class="meta" id="meta"></span>
 </header>
 <main>
  <section>
   <h1>强弱图</h1>
-  <p class="intro">SPX、SPY、QQQ 及 QQQ/SPY 比值。四张图统一使用<strong>未做分红复权</strong>的已完成交易日收盘价；盘中未完成的日线不计入价格、均线、区间或 RSI。</p>
+  <p class="intro" id="page-intro"></p>
+  <div class="modebar"><div class="modes" role="group" aria-label="图表模式">
+    <button type="button" data-mode="live" aria-pressed="true">实时</button>
+    <button type="button" data-mode="daily" aria-pressed="false">日线</button>
+  </div></div>
  </section>
- <section class="sec-h" id="inspect">
+<section id="live-mode" class="stack" hidden>
+ <div class="panel" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px">
+   <span id="live-status" class="lstatus light-status">加载中…</span>
+   <span id="live-status-text" class="intro" style="margin:0;font-size:12px"></span>
+ </div>
+ <article id="live-comparison" class="outer"><div class="glass empty">加载中…</div></article>
+ <section class="sec-h" id="live-inspect"><h2>单图查看</h2>
+   <label class="controls">标的<select id="live-selector" aria-label="选择实时标的">
+    <option value="SPX">SPX</option><option value="SPY">SPY</option><option value="QQQ">QQQ</option><option value="QQQ/SPY">QQQ / SPY</option>
+   </select></label>
+ </section>
+ <article id="live-large" class="outer"><div class="glass empty">加载中…</div></article>
+ <section class="sec-h"><h2>全部图表</h2></section>
+ <section class="live-gallery" id="live-gallery"></section>
+ <details class="panel defs">
+   <summary>实时模式数据说明</summary>
+   <ul>
+    <li>报价和5分钟数据优先来自长桥，与量化看板使用相同的只读行情接口；5分钟数据不可用或明显滞后时使用 Yahoo Finance 备用数据。各卡片注明实际来源。这里是轮询数据，不是逐笔推送。</li>
+    <li>页面可见时每15秒获取一次更新，隐藏时暂停。服务器在所有访问者之间共享缓存：交易时段报价缓存10秒，5分钟数据缓存60秒；休市时分别为60秒和5分钟。报价超过2分钟（延长时段3分钟）或5分钟数据时间较早时标为数据延迟。</li>
+    <li>长桥常规时段报价可能不带成交时间；此时注明服务器获取报价的时间，并用同一来源的最近5分钟K线检查数据是否更新。</li>
+    <li>SPY、QQQ 显示美东时间04:00起的盘前、常规时段和已有的盘后数据；不显示夜盘。SPX 只显示常规时段，不使用SPY换算。当天尚无数据时显示上一交易日并注明日期。</li>
+    <li>所有涨跌幅均相对该交易日前一交易日的常规收盘价。QQQ/SPY 仅用同一来源、开始时间完全相同的5分钟K线计算，因此更新可能慢于单个ETF报价。</li>
+    <li>5分钟RSI(14)采用Wilder算法，按可取得的5分钟K线顺序计算，并使用前几个交易日的数据预热；当前未完成K线会计入，并在卡片上注明。5分钟20周期均线为最近20根5分钟K线收盘价的平均值。日线50日和200日均线仅作为参考数值。</li>
+   </ul>
+ </details>
+ <div class="credit">样式参考 @OptionsMir</div>
+</section>
+<section id="daily-mode" class="stack" hidden>
+<section class="sec-h" id="inspect">
   <h2>单图查看</h2>
   <label class="controls">标的
    <select id="selector" aria-label="选择标的">
@@ -169,6 +240,7 @@ td.up{color:#15803d}td.dn{color:#b45309}
   </ul>
  </details>
  <div class="credit">样式参考 @OptionsMir</div>
+</section>
 </main>
 <script>
 'use strict';
@@ -427,7 +499,7 @@ function renderTable(){
  $('bases').textContent=c&&c.available?'涨跌基准：1日 '+c.d1_base+' · 1月 '+c.m1_base+' · 1年 '+c.y1_base:'';
 }
 function renderCharts(){
- if(!D)return;
+ if(!D||$('daily-mode').hidden)return;
  document.querySelectorAll('[data-chart]').forEach(el=>{
    const c=D.cards.find(c=>c.id===el.dataset.chart);
    if(c&&c.available)draw(el,c,el.closest('#large')!==null);
@@ -479,7 +551,353 @@ async function load(){
 }
 let lastWidth=window.innerWidth,resizeTimer;
 window.addEventListener('resize',()=>{if(window.innerWidth===lastWidth)return;lastWidth=window.innerWidth;clearTimeout(resizeTimer);resizeTimer=setTimeout(renderCharts,120)});
-load();setInterval(load,60000);
+setInterval(()=>{if(!document.hidden&&!$('daily-mode').hidden)load()},60000);
 </script>
-</body>
+<script>
+(()=>{
+'use strict';
+let L=null, failed=false, busy=false, lastFull=0, received=0, offset=0, seq=0;
+let mode=params.get('mode')==='daily'?'daily':'live';
+const colors={SPX:'#f7f8fa',SPY:'#83c8ef',QQQ:'#f0c987'};
+const sessName={pre:'盘前',regular:'常规时段',post:'盘后'};
+const now=()=>Date.now()/1000+offset;
+const clock=t=>t==null?'—':new Date(t*1000).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false});
+const dayclock=t=>t==null?'—':new Date(t*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+function ageText(sec){
+ if(!valid(sec))return '—';
+ sec=Math.max(0,Math.floor(sec));
+ if(sec<60)return sec+'秒';
+ if(sec<3600)return Math.floor(sec/60)+'分'+Math.floor(sec%60)+'秒';
+ if(sec<86400)return Math.floor(sec/3600)+'小时'+Math.floor(sec%3600/60)+'分';
+ return Math.floor(sec/86400)+'天'+Math.floor(sec%86400/3600)+'小时';
+}
+function signed(v,c){
+ if(!valid(v))return '—';
+ return (v>0?'+':v<0?'−':'')+fmt(Math.abs(v),c);
+}
+function pp(v){return valid(v)?(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2):'—'}
+function state(c){
+ if(!c.available)return {label:'数据延迟',reason:c.status_reason||'暂无数据'};
+ if(failed||Date.now()-received>45000)return {label:'数据延迟',reason:failed?'页面刷新失败':'页面数据未更新'};
+ let label=c.status,reason=c.status_reason||'';
+ if(label!=='已收盘'&&label!=='数据延迟'){
+   const age=now()-c.ts;
+   if(c.time_kind==='quote'&&age>(L.phase==='regular'?120:180)){label='数据延迟';reason='报价时间较早'}
+   else if(c.time_kind!=='quote'&&age>660){label='数据延迟';reason='5分钟数据未及时更新'}
+   else if(c.time_kind==='quote_untimed'&&now()-c.fetched>60){label='数据延迟';reason='报价未及时更新'}
+ }
+ return {label,reason};
+}
+function badge(c){
+ const s=state(c);
+ return '<span class="lstatus '+(s.label==='数据延迟'?'delayed':'')+'" data-live-status="'+esc(c.id)+'">'+esc(s.label)+(s.reason?' · '+esc(s.reason):'')+'</span>';
+}
+function timeText(c){
+ const kind=c.time_kind;
+ if(kind==='close')return '常规收盘时间';
+ if(kind==='bar')return c.id==='QQQ/SPY'?'匹配5分钟K线开始时间':'最后5分钟K线开始时间';
+ if(kind==='quote_untimed')return '最近5分钟K线开始时间（报价未提供逐笔时间）';
+ return '最后报价时间';
+}
+function ageLabel(c){
+ if(!valid(c.ts))return '数据年龄 —';
+ return (c.time_kind==='bar'||c.time_kind==='quote_untimed'?'距K线开始 ':'数据年龄 ')+ageText(now()-c.ts);
+}
+function card(c){
+ if(!c.available)return '<div class="glass"><h3 class="symbol"><strong>'+esc(c.id)+'</strong></h3><div class="empty">— 数据不可用 · 数据延迟</div></div>';
+ const ratio=c.id==='QQQ/SPY';
+ const d=c.daily||{};
+ const metric=(k,v)=>'<div class="lmetric"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>';
+ const cap=ratio?'同一时点5分钟比值':c.time_kind==='close'?'常规收盘价':(sessName[c.price_session]||'')+'最新价';
+ return '<div class="glass">'+
+ '<div class="eyebrow">5分钟 · 美东交易日 '+esc(c.session_date)+(c.early_close?' · 提前收盘':'')+'</div>'+
+ '<div class="head"><h3 class="symbol"><strong>'+esc(c.id.replace('/',' / '))+'</strong><span>'+esc(c.title)+'</span></h3>'+
+ '<div class="latest"><div class="cap">'+esc(cap)+'</div><div class="value">'+fmt(c.price,c)+'</div></div></div>'+
+ '<div class="badges">'+badge(c)+'<span class="changes"><span class="'+cls(c.change_pct)+'">较前收 '+signed(c.change,c)+' / '+pct(c.change_pct)+'</span></span></div>'+
+ '<div class="ltime">'+timeText(c)+'：'+esc(c.time_bj||'—')+' 北京 · <span data-age="'+esc(c.id)+'">'+ageLabel(c)+'</span>'+
+ (c.time_kind==='quote_untimed'?'<br>服务器获取报价：'+esc(c.fetched_bj||'—')+' 北京':'')+'</div>'+
+ (c.note?'<div class="lnote">'+esc(c.note)+'</div>':'')+
+ '<div class="lmetrics">'+
+ metric('前一交易日收盘 · '+esc(c.prev_date),fmt(c.prev_close,c))+
+ metric('5分钟 RSI(14)'+(c.bar_unfinished?' · 含未完成K线':''),rsiFmt(c.rsi))+
+ metric('日线参考 50日均线',fmt(d.ma50,c))+
+ metric('日线参考 200日均线',fmt(d.ma200,c))+
+ '</div>'+
+ (ratio&&c.legs?'<div class="ltime">'+clock(c.legs.t)+' 北京开始的同一根K线：QQQ '+c.legs.QQQ.toFixed(3)+' ÷ SPY '+c.legs.SPY.toFixed(3)+'</div>':'')+
+ '<div class="legend"><div class="legend-items"><span><i class="key"></i>'+esc(c.id)+' 5分钟</span><span><i class="key m50"></i>5分钟 20周期均线 '+fmt(c.ma20,c)+'</span><span><i class="key" style="border-top:2px dotted #e9b7d6"></i>前收 '+fmt(c.prev_close,c)+'</span><span>阴影：盘前 / 盘后</span></div></div>'+
+ '<div class="chart" data-live-chart="'+esc(c.id)+'"></div>'+
+ '<div class="foot"><span>报价/比值：'+esc(c.source||'—')+' · 5分钟：'+esc(c.bar_source||'—')+'</span><span>K线获取 '+esc((c.bars_fetched_bj||'—').slice(11))+' 北京 · 日线参考截至 '+esc(d.date||'—')+(d.stale?'（过期）':'')+'</span></div></div>';
+}
+function domain(axis,times){
+ const start=axis.start;
+ if(!times.length)return [start,axis.end];
+ const last=times[times.length-1]+300;
+ // Show elapsed time with room to read; extend in half-hour steps.
+ const end=Math.min(axis.end,Math.max(start+7200,Math.ceil((last+600)/1800)*1800));
+ return [start,Math.max(end,start+300)];
+}
+function make(el){
+ const W=Math.max(240,Math.floor(el.clientWidth));
+ return {W,mobile:W<480,left:3,right:W-(W<480?59:68)};
+}
+const tx=(x,y,s,color='#c5d0db',anchor='start',size=11)=>'<text x="'+Number(x).toFixed(1)+'" y="'+Number(y).toFixed(1)+'" fill="'+color+'" text-anchor="'+anchor+'" font-size="'+size+'">'+esc(s)+'</text>';
+
+function drawLive(el,c,large){
+ const s=c.series;
+ if(!s||!s.t.length){el.innerHTML='<div class="empty">— 暂无5分钟数据</div>';return}
+ const g=make(el),W=g.W,m=g.mobile;
+ const top=22,pb=m?235:large?320:235,rt=pb+58,rh=m?85:100,rb=rt+rh,H=rb+32;
+ const l=g.left,r=g.right,[start,end]=domain(c.axis,s.t);
+ const x=t=>l+(t-start)/(end-start)*(r-l);
+ const vals=[...s.close,...s.ma20,c.prev_close].filter(valid);
+ let lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||Math.abs(hi)*.002||1;
+ lo-=span*.12;hi+=span*.12;
+ const y=v=>top+(hi-v)/(hi-lo)*(pb-top),ry=v=>rb-v/100*rh;
+ const id='live'+(++seq);
+ let a='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="'+esc(c.id)+' 5分钟走势和RSI"><defs><linearGradient id="'+id+'" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></linearGradient></defs>';
+ a+=shading(c.axis,start,end,x,l,r,top,pb);
+ for(const t of niceTicks(lo,hi,m?4:5)){
+   const yy=y(t);
+   a+='<line x1="'+l+'" x2="'+r+'" y1="'+yy+'" y2="'+yy+'" stroke="#fff" opacity=".08"/>';
+   if((!valid(c.prev_close)||Math.abs(yy-y(c.prev_close))>16))
+     a+=tx(r+8,yy+4,c.id==='QQQ/SPY'?t.toFixed(3):t.toLocaleString('en-US',{maximumFractionDigits:span<10?1:0}));
+ }
+ if(valid(c.prev_close)){
+   const yy=y(c.prev_close);
+   a+='<line x1="'+l+'" x2="'+r+'" y1="'+yy+'" y2="'+yy+'" stroke="#e9b7d6" stroke-width="1.4" stroke-dasharray="2 5"/>';
+   a+=tx(r+8,yy+4,c.id==='QQQ/SPY'?c.prev_close.toFixed(4):c.prev_close.toLocaleString('en-US',{maximumFractionDigits:c.prev_close>=1000?0:2}),'#f0c5e2');
+ }
+ function path(arr,fy){
+   let p='',on=false;
+   arr.forEach((v,i)=>{if(!valid(v)){on=false;return}p+=(on?'L':'M')+x(s.t[i]).toFixed(2)+' '+fy(v).toFixed(2)+' ';on=true});
+   return p;
+ }
+ for(let i=0;i<s.t.length;){
+   if(!valid(s.close[i])){i++;continue}
+   const st=i;while(i<s.t.length&&valid(s.close[i]))i++;
+   let p='M'+x(s.t[st])+' '+pb;
+   for(let j=st;j<i;j++)p+=' L'+x(s.t[j]).toFixed(2)+' '+y(s.close[j]).toFixed(2);
+   p+=' L'+x(s.t[i-1])+' '+pb+' Z';
+   a+='<path d="'+p+'" fill="url(#'+id+')"/>';
+ }
+ a+='<path d="'+path(s.ma20,y)+'" fill="none" stroke="#83c8ef" stroke-width="1.5" stroke-dasharray="5 4"/>';
+ a+='<path d="'+path(s.close,y)+'" fill="none" stroke="#f7f8fa" stroke-width="2.1" stroke-linejoin="round"/>';
+ const last=s.close.length-1;
+ if(valid(s.close[last]))a+='<circle cx="'+x(s.t[last])+'" cy="'+y(s.close[last])+'" r="3.5" fill="#fff"/>';
+ a+=tx(l,rt-15,'5分钟 RSI(14) · Wilder','#dce4eb','start',12);
+ a+=tx(r,rt-15,rsiFmt(c.rsi),'#f7f8fa','end',12);
+ for(const t of [30,50,70]){
+   a+='<line x1="'+l+'" x2="'+r+'" y1="'+ry(t)+'" y2="'+ry(t)+'" stroke="#fff" opacity=".28" '+(t===50?'':'stroke-dasharray="4 4"')+'/>';
+   a+=tx(r+8,ry(t)+4,String(t));
+ }
+ a+='<path d="'+path(s.rsi,ry)+'" fill="none" stroke="#e4e9ee" stroke-width="1.5"/>';
+ a+=axisLabels(start,end,x,H-8,m);
+ a+=hoverMarkup(l,r,top,rb);
+ el.innerHTML=a+'</svg><div class="tip"></div>';
+ hover(el,g,s.t,start,end,i=>clock(s.t[i])+' 北京 · 5分钟K线开始<br>'+esc(sessName[s.sess[i]]||'')+'　'+fmt(s.close[i],c)+'<br>5分钟20周期均线 '+fmt(s.ma20[i],c)+'<br>5分钟 RSI '+rsiFmt(s.rsi[i]));
+}
+function shading(axis,start,end,x,l,r,top,bottom){
+ let a='';
+ const add=(b,e,label)=>{
+   b=Math.max(b,start);e=Math.min(e,end);
+   if(e<=b)return;
+   a+='<rect x="'+x(b)+'" y="'+top+'" width="'+(x(e)-x(b))+'" height="'+(bottom-top)+'" fill="#0b1524" opacity=".19"/>';
+   a+=tx((x(b)+x(e))/2,top-8,x(e)-x(b)>24?label:'','#cbd5df','middle',10);
+ };
+ add(axis.start,axis.open,'盘前');
+ if(axis.close<axis.end)add(axis.close,axis.end,'盘后');
+ if(axis.open>start&&axis.open<end){
+   a+='<line x1="'+x(axis.open)+'" x2="'+x(axis.open)+'" y1="'+top+'" y2="'+bottom+'" stroke="#fff" opacity=".28" stroke-dasharray="3 4"/>';
+   if(end-axis.open>0)a+=tx(x(axis.open)+5,top-8,(x(end)-x(axis.open)>30)?'常规':'','#cbd5df','start',10);
+ }else if(axis.open===start){
+   a+=tx(l,top-8,'常规时段','#cbd5df','start',10);
+ }
+ return a;
+}
+function axisLabels(start,end,x,y,m){
+ let a='';const n=m?4:6;
+ for(let i=0;i<n;i++){const t=start+(end-start)*i/(n-1);a+=tx(x(t),y,clock(t),'#c5d0db',i===0?'start':i===n-1?'end':'middle',m?10:11)}
+ return a;
+}
+function hoverMarkup(l,r,top,bottom){
+ return '<line class="cross" y1="'+top+'" y2="'+bottom+'" stroke="#fff" opacity=".5" visibility="hidden"/><rect class="hit" x="'+l+'" y="'+top+'" width="'+(r-l)+'" height="'+(bottom-top)+'" fill="transparent"/>';
+}
+function hover(el,g,times,start,end,content){
+ const svg=el.querySelector('svg'),tip=el.querySelector('.tip'),cross=svg.querySelector('.cross'),hit=svg.querySelector('.hit');
+ hit.addEventListener('pointermove',ev=>{
+   const box=svg.getBoundingClientRect(),xx=(ev.clientX-box.left)*g.W/box.width;
+   const t=start+(xx-g.left)/(g.right-g.left)*(end-start);
+   let best=0;for(let i=1;i<times.length;i++)if(Math.abs(times[i]-t)<Math.abs(times[best]-t))best=i;
+   const px=g.left+(times[best]-start)/(end-start)*(g.right-g.left);
+   cross.setAttribute('x1',px);cross.setAttribute('x2',px);cross.setAttribute('visibility','visible');
+   tip.innerHTML=content(best);tip.style.display='block';tip.style.top='8px';
+   tip.style.left=Math.max(0,px+12+tip.offsetWidth>g.W?px-tip.offsetWidth-12:px+12)+'px';
+ });
+ hit.addEventListener('pointerleave',()=>{tip.style.display='none';cross.setAttribute('visibility','hidden')});
+}
+function comparisonHTML(){
+ const c=L.comparison;
+ let h='<div class="glass"><div class="comp-title"><h2>当日涨跌幅对比</h2><span class="lstatus">美东交易日 '+esc(c.session_date)+(c.previous_session?' · 上一交易日':'')+'</span></div><div class="comp-legend">';
+ for(const s of ['SPX','SPY','QQQ']){
+   const v=c.latest[s]||{};
+   h+='<div class="lmetric" style="--c:'+colors[s]+'"><div class="k"><span style="color:'+colors[s]+'">━</span> '+s+' 较前收</div><div class="v">'+pct(v.pct)+'</div><div class="k">'+(valid(v.pct)?(v.time_kind==='bar'||v.time_kind==='quote_untimed'?'K线开始 ':'')+esc((v.time_bj||'—').slice(11))+' 北京':(s==='SPX'&&L.phase==='pre'?'盘前无指数行情':'—'))+'</div></div>';
+ }
+ h+='<div class="lmetric" style="--c:#a2dfb8"><div class="k"><span style="color:#a2dfb8">━</span> QQQ − SPY</div><div class="v">'+pp(c.gap)+(valid(c.gap)?' <small>个百分点</small>':'')+'</div><div class="k">'+(c.gap_ts?esc(clock(c.gap_ts))+' 北京 · 同一根5分钟K线':'—')+'</div></div></div>';
+ h+='<div class="chart" id="live-comparison-chart"></div><div class="foot"><span>上图：相对前一交易日常规收盘的涨跌幅（%） · 下图：QQQ 减 SPY（百分点，仅同一时间的K线）</span><span>横轴为北京时间</span></div></div>';
+ return h;
+}
+function drawComparison(el){
+ const c=L.comparison,times=c.t||[];
+ if(!times.length){el.innerHTML='<div class="empty">— 暂无对比数据</div>';return}
+ const g=make(el),W=g.W,m=g.mobile,l=g.left,r=g.right;
+ const top=22,pb=m?220:280,gt=pb+35,gb=gt+(m?75:90),H=gb+30;
+ const [start,end]=domain(c.axis,times),x=t=>l+(t-start)/(end-start)*(r-l);
+ function rangeOf(arr){
+   let v=arr.filter(valid);v.push(0);
+   let lo=Math.min(...v),hi=Math.max(...v),sp=Math.max(hi-lo,.1);
+   return [lo-sp*.12,hi+sp*.12];
+ }
+ const [lo,hi]=rangeOf(Object.values(c.lines).flat()),[gl,gh]=rangeOf(c.gap_line);
+ const y=v=>top+(hi-v)/(hi-lo)*(pb-top),gy=v=>gt+(gh-v)/(gh-gl)*(gb-gt);
+ let a='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="SPX、SPY、QQQ 当日涨跌幅及 QQQ 与 SPY 差值">';
+ a+=shading(c.axis,start,end,x,l,r,top,pb);
+ for(const t of niceTicks(lo,hi,m?4:5)){
+   a+='<line x1="'+l+'" x2="'+r+'" y1="'+y(t)+'" y2="'+y(t)+'" stroke="#fff" opacity="'+(t===0?.45:.09)+'"/>';
+   a+=tx(r+8,y(t)+4,t.toFixed(2)+'%');
+ }
+ const path=(arr,fy)=>{let p='',on=false;arr.forEach((v,i)=>{if(!valid(v)){on=false;return}p+=(on?'L':'M')+x(times[i]).toFixed(2)+' '+fy(v).toFixed(2)+' ';on=true});return p};
+ for(const s of ['SPX','QQQ','SPY']){
+   a+='<path d="'+path(c.lines[s],y)+'" fill="none" stroke="'+colors[s]+'" stroke-width="1.9" '+(s==='SPY'?'stroke-dasharray="6 3"':'')+' stroke-linejoin="round"/>';
+   let j=c.lines[s].length-1;while(j>=0&&!valid(c.lines[s][j]))j--;
+   if(j>=0)a+='<circle cx="'+x(times[j])+'" cy="'+y(c.lines[s][j])+'" r="2.8" fill="'+colors[s]+'"/>';
+ }
+ a+=tx(l,gt-13,'QQQ − SPY（百分点）','#dce4eb','start',11);
+ for(const t of niceTicks(gl,gh,2)){
+   a+='<line x1="'+l+'" x2="'+r+'" y1="'+gy(t)+'" y2="'+gy(t)+'" stroke="#fff" opacity="'+(t===0?.4:.09)+'"/>';
+   a+=tx(r+8,gy(t)+4,t.toFixed(2));
+ }
+ a+='<path d="'+path(c.gap_line,gy)+'" fill="none" stroke="#a2dfb8" stroke-width="1.7"/>';
+ a+=axisLabels(start,end,x,H-8,m)+hoverMarkup(l,r,top,gb);
+ el.innerHTML=a+'</svg><div class="tip"></div>';
+ hover(el,g,times,start,end,i=>clock(times[i])+' 北京<br>'+['SPX','SPY','QQQ'].map(s=>'<span style="color:'+colors[s]+'">'+s+' '+pct(c.lines[s][i])+'</span>').join('<br>')+'<br>QQQ − SPY '+pp(c.gap_line[i])+' 个百分点');
+}
+function overall(){
+ if(!L)return;
+ let label=L.status;
+ const states=L.cards.filter(c=>c.available&&!(c.id==='SPX'&&L.phase!=='regular')).map(c=>state(c).label);
+ if(failed||Date.now()-received>45000||(L.phase!=='closed'&&states.includes('数据延迟')))label='数据延迟';
+ const el=$('live-status');
+ el.className='lstatus light-status'+(label==='数据延迟'?' delayed':'');
+ el.textContent=label;
+ const times=L.cards.filter(c=>c.available&&c.time_kind==='quote').map(c=>c.ts);
+ const newest=times.length?Math.max(...times):null;
+ $('live-status-text').textContent=(newest?'最新盘中/延长时段报价：'+dayclock(newest)+' 北京 · '+ageText(now()-newest)+'前 · ':'')+
+ '页面获取 '+dayclock(L.server_time)+' 北京 · 报价每15秒刷新，5分钟数据约每60秒刷新';
+}
+function charts(){
+ if(!L||mode!=='live')return;
+ drawComparison($('live-comparison-chart'));
+ document.querySelectorAll('[data-live-chart]').forEach(el=>{
+   const c=L.cards.find(c=>c.id===el.dataset.liveChart);
+   if(c&&c.available)drawLive(el,c,!!el.closest('#live-large'));
+ });
+}
+function renderLive(){
+ if(!L||mode!=='live')return;
+ $('live-comparison').innerHTML=comparisonHTML();
+ $('live-selector').value=selected;
+ const c=L.cards.find(c=>c.id===selected);
+ $('live-large').innerHTML=c?card(c):'';
+ $('live-gallery').innerHTML=L.cards.map(c=>'<figure><article class="outer">'+card(c)+'</article><figcaption><span>'+esc(c.id)+' · '+esc(c.session_date||'—')+'</span><button class="pick" data-live-pick="'+esc(c.id)+'">查看大图 ↑</button></figcaption></figure>').join('');
+ overall();charts();
+}
+function merge(d){
+ if(!d.partial)return d;
+ if(!L)return null;
+ if(d.comparison.session_date!==L.comparison.session_date)return null;
+ for(const c of d.cards){
+   const old=L.cards.find(x=>x.id===c.id);
+   if(!old||old.session_date!==c.session_date||old.bars_fetched!==c.bars_fetched)return null;
+   c.series=old.series;
+ }
+ for(const k of ['t','lines','gap_line','axis']){
+   if(k==='axis'&&d.comparison.axis.end!==L.comparison.axis.end)return null;
+   d.comparison[k]=L.comparison[k];
+ }
+ return d;
+}
+async function request(full){
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),30000);
+ try{
+   const r=await fetch('/api/strength/live'+(full?'':'?part=quotes'),{cache:'no-store',signal:ctl.signal});
+   if(!r.ok)throw new Error('HTTP '+r.status);
+   const d=await r.json();if(!d.ok)throw new Error(d.error||'unavailable');
+   return d;
+ }finally{clearTimeout(timer)}
+}
+async function loadLive(force=false){
+ if(mode!=='live'||document.hidden||busy)return;
+ busy=true;
+ try{
+   let full=force||!L||Date.now()-lastFull>=55000;
+   let d=await request(full);
+   let merged=merge(d);
+   if(!merged){full=true;d=await request(true);merged=d}
+   L=merged;failed=false;received=Date.now();offset=d.server_time-Date.now()/1000;
+   if(full)lastFull=Date.now();
+   renderLive();
+ }catch(e){
+   failed=true;
+   if(L)tick();
+   else{
+     $('live-status').className='lstatus light-status delayed';$('live-status').textContent='数据延迟';
+     $('live-status-text').textContent='实时数据暂时不可用，稍后自动重试。';
+     $('live-large').innerHTML='<div class="glass empty">— 数据暂时不可用</div>';
+   }
+ }finally{busy=false}
+}
+function tick(){
+ if(!L||mode!=='live'||document.hidden)return;
+ overall();
+ for(const c of L.cards){
+   document.querySelectorAll('[data-live-status]').forEach(el=>{if(el.dataset.liveStatus===c.id){const s=state(c);el.className='lstatus '+(s.label==='数据延迟'?'delayed':'');el.textContent=s.label+(s.reason?' · '+s.reason:'')}});
+   document.querySelectorAll('[data-age]').forEach(el=>{if(el.dataset.age===c.id)el.textContent=ageLabel(c)});
+ }
+}
+function setMode(next){
+ mode=next==='daily'?'daily':'live';
+ const u=new URL(location.href);u.searchParams.set('mode',mode);history.replaceState(null,'',u);
+ $('live-mode').hidden=mode!=='live';$('daily-mode').hidden=mode!=='daily';
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+ $('page-intro').textContent=mode==='live'?'SPX、SPY、QQQ 及 QQQ/SPY 的盘中5分钟走势。SPY、QQQ 包含盘前和盘后数据；SPX 仅显示常规时段指数行情。':'SPX、SPY、QQQ 及 QQQ/SPY 比值。四张图统一使用未做分红复权的已完成交易日收盘价；盘中未完成的日线不计入价格、均线、区间或 RSI。';
+ if(mode==='live'){
+   if(L)renderLive();
+   loadLive(!L||Date.now()-lastFull>=55000);
+ }else{
+   if(D)render();
+   if(!D||Date.now()/1000-(D.checked_ts||0)>60)load();
+ }
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+$('live-selector').addEventListener('change',e=>{
+ selected=e.target.value;const u=new URL(location.href);u.searchParams.set('symbol',selected);history.replaceState(null,'',u);renderLive();
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-live-pick]');if(!b)return;
+ selected=b.dataset.livePick;const u=new URL(location.href);u.searchParams.set('symbol',selected);history.replaceState(null,'',u);
+ renderLive();$('live-inspect').scrollIntoView({behavior:'smooth',block:'start'});
+});
+window.addEventListener('popstate',()=>setMode(new URL(location.href).searchParams.get('mode')));
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)return;
+ if(mode==='live')loadLive(!L||Date.now()-lastFull>=55000);
+ else load();
+});
+let timerResize;
+window.addEventListener('resize',()=>{clearTimeout(timerResize);timerResize=setTimeout(charts,120)});
+setInterval(()=>{if(mode==='live'&&!document.hidden)loadLive()},15000);
+setInterval(tick,5000);
+setMode(mode);
+})();
+</script></body>
 </html>
