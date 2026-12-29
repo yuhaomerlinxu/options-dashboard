@@ -404,6 +404,14 @@ class Mixin:
             self.send(200,json.dumps(r,ensure_ascii=False).encode(),'application/json; charset=utf-8')
         elif p.startswith('/qqq'+'/radar'):radar.handle(self,p,'')
         elif p=='/qqq'+'/static/lwc.js':self.send(200,LWC,'application/javascript')
+        elif p in ('/strength','/qqq/strength'):self.send(200,open(os.path.join(D,'strength.html'),'rb').read(),'text/html; charset=utf-8')
+        elif p=='/api/strength':
+            try:
+                import strengthapi
+                r=strengthapi.payload()
+            except Exception:
+                r={'ok':False,'error':'强弱图数据暂不可用'}
+            self.send(200,json.dumps(r,ensure_ascii=False,allow_nan=False).encode(),'application/json; charset=utf-8')
         elif p in ('/trend','/qqq/trend'):self.send(200,open(os.path.join(D,'trend.html'),'rb').read(),'text/html; charset=utf-8')
         elif p=='/api/trend':
             try:
@@ -485,6 +493,11 @@ def start():
             except Exception as e:
                 print(modname, 'prewarm failed:', repr(e), flush=True)
             time.sleep(3)
+        try:
+            import strengthapi
+            strengthapi.start()
+        except Exception as e:
+            print('strength start failed:', type(e).__name__, flush=True)
         threading.Thread(target=chartapi.prewarm, daemon=True).start()
         time.sleep(2)
         threading.Thread(target=spread_engine.prewarm, daemon=True).start()

@@ -63,9 +63,9 @@ def _lb_daily(code: str, count: int = 160) -> dict:
     return out
 
 
-def _yahoo_daily(ysym: str) -> tuple[dict, list]:
+def _yahoo_daily(ysym: str, range_: str = "1y") -> tuple[dict, list]:
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + _urlparse.quote(ysym)
-           + "?interval=1d&range=1y&events=div")
+           + "?interval=1d&range=" + _urlparse.quote(range_) + "&events=div")
     req = _urlreq.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with _urlreq.urlopen(req, timeout=8.0) as resp:
         data = json.loads(resp.read().decode("utf-8", "ignore"))

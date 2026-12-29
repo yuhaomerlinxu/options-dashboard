@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>强弱图 · SPX / SPY / QQQ</title>
+<style>
+:root{--line:#c5e4f0;--ink:#0f2438;--muted:#456984;--navy:#0f2942;--accent:#0284c7;--mono:"SF Mono",Menlo,Consolas,"Geist Mono","DejaVu Sans Mono",monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{max-width:100%;background:linear-gradient(180deg,#dff3fa 0%,#eaf7fc 48%,#d6eff8 100%) fixed;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:14px}
+a{color:var(--accent)}
+.topbar{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:9px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:800;color:var(--navy);text-decoration:none}
+.topbar nav{display:flex;gap:4px;flex-wrap:wrap}
+.nav-a{font-size:12px;color:var(--muted);text-decoration:none;padding:4px 8px;border-radius:6px;border:1px solid transparent}
+.nav-a:hover,.nav-a.on{background:#e0f2fe;color:var(--navy);border-color:var(--line)}
+.meta{margin-left:auto;font-size:12px;color:var(--muted)}
+main{max-width:1440px;margin:0 auto;padding:24px 24px 36px;display:flex;flex-direction:column;gap:16px;min-width:0}
+h1{font-size:28px;letter-spacing:.02em}h2{font-size:22px;color:var(--navy);font-weight:600}
+.intro{color:var(--muted);line-height:1.7;margin-top:6px}
+.sec-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+select,.toggle{background:#fff;border:1px solid #b7dce9;color:var(--navy);border-radius:9px;padding:9px 12px;font:inherit}
+.controls{display:flex;align-items:center;gap:8px}
+.toggle[aria-pressed=true]{background:#0f2942;color:#fff;border-color:#0f2942}
+button{cursor:pointer}
+.outer{--pad:24px;background:linear-gradient(145deg,#1b2735,#0d141f 65%,#0b111b);border:1px solid #263444;border-radius:22px;padding:var(--pad);box-shadow:0 14px 36px rgba(15,41,66,.14);min-width:0;color:#edf2f7}
+.glass{position:relative;isolation:isolate;overflow:hidden;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:25px 36px 18px;background:
+radial-gradient(ellipse at 5% 15%,rgba(72,126,181,.60),transparent 48%),
+radial-gradient(ellipse at 65% 30%,rgba(170,126,55,.40),transparent 43%),
+radial-gradient(ellipse at 83% 82%,rgba(42,137,105,.57),transparent 49%),
+radial-gradient(ellipse at 25% 100%,rgba(43,83,119,.38),transparent 48%),#29313d;backdrop-filter:blur(18px)}
+.glass:before{content:"";position:absolute;z-index:-1;inset:-15%;background:radial-gradient(circle at 12% 35%,rgba(100,155,210,.23),transparent 35%),radial-gradient(circle at 70% 60%,rgba(230,180,100,.12),transparent 30%);filter:blur(25px);pointer-events:none}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px}
+.eyebrow{font:11px var(--mono);letter-spacing:.14em;color:#aebbc9;margin-bottom:10px}
+.symbol{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0}
+.symbol strong{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:.01em;color:#f7f8fa}
+.symbol span{font-size:13px;color:#c1cbd5;letter-spacing:.08em}
+.latest{text-align:right;flex-shrink:0}
+.latest .cap{font:11px var(--mono);letter-spacing:.12em;color:#c0cbd5}
+.value{font-family:var(--mono);font-size:40px;line-height:1.15;letter-spacing:-.02em;font-weight:500;color:#fff;font-variant-numeric:tabular-nums}
+.changes{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;margin-top:5px;font:12px var(--mono);color:#c4ced8}
+.up{color:#a2dfb8}.dn{color:#f3b58b}
+.badges{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
+.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.13);background:rgba(15,24,35,.42);border-radius:20px;padding:5px 11px;font-size:12px;line-height:1.4;color:#e1e8ef}
+.state:before{content:"";width:6px;height:6px;border-radius:50%;background:#9ed7be;flex:none}
+.warn{color:#ffe0a3;border-color:rgba(255,210,130,.45);background:rgba(83,55,20,.55)}
+.legend{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:24px 0 4px;font-size:12px;color:#cbd5df}
+.legend-items{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-family:var(--mono)}
+.legend-items span{display:inline-flex;align-items:center;gap:6px}
+.key{display:inline-block;width:20px;border-top:2px solid #f5f6f7}
+.key.m50{border-top:2px dashed #83c8ef}.key.m200{border-top:2px solid #e3c18b}
+.key.sup{height:8px;width:10px;border:0;background:rgba(224,133,133,.55)}.key.dem{height:8px;width:10px;border:0;background:rgba(105,190,157,.55)}
+.chart{width:100%;min-width:0;position:relative}
+svg{display:block;width:100%;max-width:100%;overflow:visible}
+.foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.10);font-size:11px;color:#bdc8d3;line-height:1.6}
+.zone-empty{font-size:12px;color:#d5dee6;margin-top:5px}
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.gallery.single{grid-template-columns:minmax(0,1fr)}
+.gallery figure{margin:0;min-width:0;display:flex;flex-direction:column}.gallery figure .outer{flex:1;display:flex;flex-direction:column}.gallery figure .glass{flex:1}
+.gallery figure .outer{padding:14px;border-radius:18px}
+.gallery figure .glass{padding:19px 20px 14px;border-radius:14px}
+.gallery .symbol strong{font-size:25px}
+.gallery .value{font-size:30px}
+.gallery .legend{margin-top:18px}
+.gallery .legend-items{gap:10px;font-size:11px}
+.gallery.single figure .outer{padding:24px}
+.gallery.single figure .glass{padding:25px 36px 18px}
+figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 3px 0;color:#456984;font-size:12px}
+.pick{border:0;background:none;color:var(--accent);font:inherit;padding:2px 0}
+.panel{background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{white-space:nowrap;padding:12px 7px;border-bottom:1px solid #dceef6;text-align:right;vertical-align:top;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:600;background:#f1f9fc;white-space:nowrap}
+td{font-family:var(--mono)}
+th:first-child,td:first-child,th:last-child,td:last-child{text-align:left}
+td:last-child{font-family:inherit;line-height:1.65;white-space:normal}
+tr:last-child td{border-bottom:0}
+td small{display:block;color:var(--muted);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans CJK SC",sans-serif;font-size:11px;margin-top:4px}
+td.up{color:#15803d}td.dn{color:#b45309}
+.rowpick{border:0;background:transparent;color:#036b9c;font:600 13px var(--mono);padding:0}
+.defs{color:var(--muted);font-size:12px;line-height:1.85}
+.defs summary{cursor:pointer;color:var(--navy);font-size:14px;font-weight:600}
+.defs ul{padding-left:20px;margin-top:10px}
+.credit{font-size:11px;color:#58778d;text-align:right}
+.empty{padding:70px 10px;text-align:center;color:#e2e8f0}
+.tip{position:absolute;pointer-events:none;display:none;z-index:3;background:rgba(10,19,30,.94);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:8px;padding:8px 10px;font:11px/1.6 var(--mono);white-space:nowrap}
+.zone-list{margin-top:5px;display:none;grid-template-columns:1fr;gap:5px;font-size:11px;line-height:1.5}
+.zone-list .row{display:flex;justify-content:space-between;gap:8px;background:rgba(15,24,35,.38);border-radius:5px;padding:5px 7px}
+@media(max-width:760px){
+ .topbar{padding:8px 12px;gap:5px;position:static}
+ main{padding:16px 10px 28px;gap:12px}
+ .meta{margin-left:0;width:100%}
+ h1{font-size:24px}h2{font-size:20px}
+ .outer,.gallery figure .outer,.gallery.single figure .outer{padding:7px;border-radius:16px}
+ .glass,.gallery figure .glass,.gallery.single figure .glass{padding:17px 12px 12px;border-radius:12px}
+ .head{align-items:flex-start;gap:8px;flex-wrap:wrap}
+ .symbol{display:block}.symbol strong,.gallery .symbol strong{font-size:26px;display:block}
+ .symbol span{display:block;font-size:11px;margin-top:5px;letter-spacing:0}
+ .latest{margin-left:auto}.value,.gallery .value{font-size:30px}
+ .changes{display:flex;justify-content:flex-start;gap:7px;margin-top:3px}
+ .head .changes-mobile{width:100%}
+ .badges{margin-top:10px}.badge{font-size:11px;padding:4px 8px}
+ .legend{margin-top:17px}.legend-items,.gallery .legend-items{gap:6px 10px;font-size:11px}
+ .gallery,.gallery.single{grid-template-columns:minmax(0,1fr)}
+ .gallery-controls{display:none}
+ .panel{padding:10px}
+ #summary thead{display:none}
+ #summary,#summary tbody{display:block}
+ #summary tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line);padding:8px 0}
+ #summary tbody tr:last-child{border-bottom:0}
+ #summary td,#summary td:first-child,#summary td:last-child{white-space:normal;display:block;text-align:left;border:0;padding:7px 6px;font-size:12px;overflow-wrap:anywhere}
+ #summary td:before{content:attr(data-label);display:block;font:11px/1.4 -apple-system,BlinkMacSystemFont,"Noto Sans CJK SC",sans-serif;color:var(--muted);margin-bottom:3px}
+ #summary td:first-child,#summary td:last-child{grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+ <a class="brand" href="/strength">强弱图</a>
+ <nav>
+  <a class="nav-a on" href="/strength">强弱图</a>
+  <a class="nav-a" href="/trend">SPX趋势</a>
+  <a class="nav-a" href="/quant?symbol=SPX&amp;tf=5m">量化看板</a>
+  <a class="nav-a" href="/strategy">策略雷达</a>
+  <a class="nav-a" href="/funds">基金</a>
+  <a class="nav-a" href="/qqq">QQQ实时</a>
+ </nav>
+ <span class="meta" id="meta">加载中…</span>
+</header>
+<main>
+ <section>
+  <h1>强弱图</h1>
+  <p class="intro">SPX、SPY、QQQ 及 QQQ/SPY 比值。四张图统一使用<strong>未做分红复权</strong>的已完成交易日收盘价；盘中未完成的日线不计入价格、均线、区间或 RSI。</p>
+ </section>
+ <section class="sec-h" id="inspect">
+  <h2>单图查看</h2>
+  <label class="controls">标的
+   <select id="selector" aria-label="选择标的">
+    <option value="SPX">SPX</option><option value="SPY">SPY</option>
+    <option value="QQQ">QQQ</option><option value="QQQ/SPY">QQQ / SPY</option>
+   </select>
+  </label>
+ </section>
+ <div id="description" class="intro" style="margin:0"></div>
+ <article id="large" class="outer"><div class="glass empty">加载中…</div></article>
+
+ <section class="sec-h" id="table-section"><h2>数值汇总</h2><span class="intro" id="bases" style="margin:0;font-size:12px"></span></section>
+ <section class="panel" id="summary-panel"><table id="summary"></table></section>
+
+ <section class="sec-h" id="gallery-section">
+  <h2>全部图表</h2>
+  <div class="controls gallery-controls">
+   <button class="toggle" id="two" aria-pressed="true">双列</button>
+   <button class="toggle" id="one" aria-pressed="false">单列</button>
+  </div>
+ </section>
+ <section class="gallery" id="gallery"></section>
+
+ <details class="panel defs" id="definitions" open>
+  <summary>数据与计算方法</summary>
+  <ul>
+   <li>数据：服务器自动从长桥获取日线，长桥数据不可用或不完整时使用 Yahoo Finance，每15分钟刷新一次。每张图显示最近252个交易日；均线使用图表起点之前的历史数据预热。交易日收盘20分钟后（美东时间，含提前收盘日）才将该日计入。</li>
+   <li>价格口径：四张图均未做分红复权。长桥使用默认的不复权收盘价，Yahoo 使用 close 字段而非复权 adjclose。ETF 除息会造成价格回落；与含分红的复权序列相比，收益率、均线、RSI 和区间可能不同。QQQ/SPY 只使用同一交易日、同一数据源的两个收盘价相除。</li>
+   <li>涨跌幅 = 最新收盘值 ÷ 基准收盘值 − 1。1日的基准为前1个交易日，1月为前21个交易日，1年为前252个交易日。这里使用简单收益率；对数收益率的数值会略有不同。</li>
+   <li>均线：50日、200日均为简单移动平均。日线 RSI(14) 使用 Wilder 平滑，前14次涨跌的平均值为初始值，之后按13/14权重递推。</li>
+   <li>区间：根据过去的收盘拐点得出，不代表实际订单或确定的支撑、阻力。在显示的一年内，某日收盘严格高于前5个交易日、且不低于后5个交易日，记为摆动高点；严格低于前5个交易日、且不高于后5个交易日，记为摆动低点。每个拐点需等待之后5个完整交易日确认，最近5日不产生拐点。</li>
+   <li>上方供给区只取高于最新收盘的摆动高点，下方需求区只取低于最新收盘的摆动低点。同类拐点按数值从低到高分组，组内最高值不超过最低值的1%；区间为组内最低至最高收盘价，单个拐点显示为一条水平线。上下各显示距离最新收盘最近的两个区间；没有符合条件的区间时明确标注。</li>
+   <li>缺失交易日保持空白，不插值、不前向填充；涉及缺失数据的对应指标显示「—」。数据未更新到最近完成交易日，或刷新失败时，标注「过期」及获取时间。</li>
+  </ul>
+ </details>
+ <div class="credit">样式参考 @OptionsMir</div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const ids=['SPX','SPY','QQQ','QQQ/SPY'];
+const params=new URLSearchParams(location.search);
+let selected=ids.includes(params.get('symbol'))?params.get('symbol'):'SPX';
+let D=null, clientFailed=false, uid=0;
+const valid=v=>typeof v==='number'&&Number.isFinite(v);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fmt(v,c){return valid(v)?v.toLocaleString('en-US',{minimumFractionDigits:c.id==='QQQ/SPY'?4:2,maximumFractionDigits:c.id==='QQQ/SPY'?4:2}):'—'}
+function pct(v){return valid(v)?(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%':'—'}
+function cls(v){return valid(v)?(v>0?'up':v<0?'dn':''):''}
+function rsiFmt(v){return valid(v)?v.toFixed(2):'—'}
+function range(z,c){return z.low===z.high?fmt(z.low,c):fmt(z.low,c)+' – '+fmt(z.high,c)}
+function shortDate(d){return Number(d.slice(5,7))+'/'+Number(d.slice(8,10))}
+function dates(z){
+ const a=z.dates;
+ if(a.length<=3)return a.map(shortDate).join(' / ');
+ return shortDate(a[0])+' / '+shortDate(a[a.length-1])+'（共'+a.length+'次）';
+}
+function isStale(c){
+ return !!c.stale||clientFailed||!!(D&&D.checked_ts&&Date.now()/1000-D.checked_ts>1800);
+}
+function status(c){return isStale(c)?'过期 · 获取于 '+(c.fetched_bj||'—')+' 北京':'已收盘'}
+
+function cardHTML(c){
+ if(!c.available)return '<div class="glass"><div class="symbol"><strong>'+esc(c.id)+'</strong></div><div class="empty">— 数据不可用<br><span style="font-size:12px">'+(D&&D.checked_bj?'检查时间 '+esc(D.checked_bj)+' 北京':'')+'</span></div></div>';
+ const ratio=c.id==='QQQ/SPY';
+ const ch=[['d1','1日'],['m1','1月'],['y1','1年']].map(([k,l])=>'<span class="'+cls(c[k])+'" title="基准日 '+esc(c[k+'_base']||'—')+'">'+pct(c[k])+' '+l+'</span>').join('');
+ const legs=ratio?'<div class="badges"><span class="badge">同一交易日收盘价：QQQ ÷ SPY</span>'+['QQQ','SPY'].map(s=>'<span class="badge">'+s+'　'+[['d1','1日'],['m1','1月'],['y1','1年']].map(([k,l])=>l+' <b class="'+cls(c.legs[s][k])+'" style="font-weight:400">'+pct(c.legs[s][k])+'</b>').join('　')+'</span>').join('')+'</div>':'';
+ return '<div class="glass">'+
+ '<div class="eyebrow">日线 · 最近252个交易日</div>'+
+ '<div class="head"><h3 class="symbol"><strong>'+esc(c.id.replace('/',' / '))+'</strong><span>'+ (ratio?'相对强弱比值':'日线走势') +'</span></h3>'+
+ '<div class="latest"><div class="cap">'+(ratio?'比值收盘':'收盘价')+' · '+esc(c.asof)+'</div><div class="value">'+fmt(c.close,c)+'</div></div></div>'+
+ '<div class="badges"><span class="badge state">'+esc(c.state)+'</span><span class="changes">'+ch+'</span></div>'+legs+
+ (isStale(c)?'<div class="badges"><span class="badge warn">'+esc(status(c))+'</span></div>':'')+
+ '<div class="legend"><div class="legend-items"><span><i class="key"></i>'+esc(c.id)+' 收盘</span><span><i class="key m50"></i>50日 '+fmt(c.ma50,c)+'</span><span><i class="key m200"></i>200日 '+fmt(c.ma200,c)+'</span><span><i class="key sup"></i>供给区</span><span><i class="key dem"></i>需求区</span></div></div>'+
+ '<div class="chart" data-chart="'+esc(c.id)+'"></div>'+'<div class="zone-list"></div>'+
+ (!c.supply.length?'<div class="zone-empty">上方无有效供给区：显示区间内没有高于最新收盘的已确认摆动高点。</div>':'')+
+ (!c.demand.length?'<div class="zone-empty">下方无有效需求区：显示区间内没有低于最新收盘的已确认摆动低点。</div>':'')+
+ '<div class="foot"><span>截至 '+esc(c.asof)+' 收盘 · '+esc(c.source)+' · 未做分红复权</span><span>获取于 '+esc(c.fetched_bj)+' 北京</span></div></div>';
+}
+
+function niceTicks(lo,hi,count){
+ const raw=(hi-lo)/Math.max(1,count), p=Math.pow(10,Math.floor(Math.log10(raw)));
+ const f=raw/p, step=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p;
+ const out=[];for(let v=Math.ceil(lo/step)*step;v<=hi+step*1e-8;v+=step)out.push(Math.abs(v)<step*1e-8?0:v);
+ return out;
+}
+const measure=document.createElement('canvas').getContext('2d');
+function textWidth(s,size){
+ measure.font=size+'px -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",sans-serif';
+ return measure.measureText(String(s)).width;
+}
+
+function draw(el,c,large){
+ const W=Math.max(240,Math.floor(el.clientWidth)), mobile=W<480;
+ const H=mobile?290:large?390:310;
+ const bottom=H+ (mobile?20:22);
+ const rh=mobile?105:large?125:105;
+ const total=bottom+rh+40;
+ const L=2,R=W-(mobile?57:65),top=12,pb=H-8;
+ const s=c.series,n=s.dates.length,id='g'+(++uid);
+ const vals=[...s.close,...s.ma50,...s.ma200].filter(valid);
+ for(const z of [...c.supply,...c.demand])vals.push(z.low,z.high);
+ if(!vals.length){el.innerHTML='<div class="empty">—</div>';return}
+ let lo=Math.min(...vals),hi=Math.max(...vals);
+ const span=hi-lo||Math.abs(hi)*.02||1;
+ lo-=span*.09;hi+=span*.12;
+ const x=i=>L+(n===1?0:i/(n-1))*(R-L);
+ const y=v=>top+(hi-v)/(hi-lo)*(pb-top);
+ const rt=bottom+12,rb=rt+rh;
+ const ry=v=>rb-v/100*rh;
+ const tickSize=mobile?10:11;
+ let a='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+total+'" width="'+W+'" height="'+total+'" role="img" aria-label="'+esc(c.id)+' 日线、均线、供需区间和RSI">';
+ a+='<defs><linearGradient id="'+id+'" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".19"/><stop offset="1" stop-color="#fff" stop-opacity=".015"/></linearGradient><clipPath id="'+id+'c"><rect x="0" y="'+top+'" width="'+(R+2)+'" height="'+(pb-top)+'"/></clipPath></defs>';
+ const text=(tx,ty,str,color='#c5d0db',anchor='start',size=tickSize,extra='')=>'<text x="'+tx.toFixed(1)+'" y="'+ty.toFixed(1)+'" fill="'+color+'" text-anchor="'+anchor+'" font-size="'+size+'" '+extra+'>'+esc(str)+'</text>';
+ const lastY=valid(c.close)?y(c.close):null;
+ for(const t of niceTicks(lo,hi,mobile?4:5)){
+   const yy=y(t);
+   a+='<line x1="'+L+'" x2="'+R+'" y1="'+yy+'" y2="'+yy+'" stroke="#fff" stroke-opacity=".075"/>';
+   if(lastY===null||Math.abs(yy-lastY)>17){
+     const label=c.id==='QQQ/SPY'?t.toFixed(span<.15?3:2):t.toLocaleString('en-US',{maximumFractionDigits:span<30?1:0});
+     a+=text(R+8,yy+4,label,'#c1ccd7','start',tickSize,'font-family="ui-monospace,monospace"');
+   }
+ }
+ const zones=[...c.supply.map(z=>({...z,type:'supply'})),...c.demand.map(z=>({...z,type:'demand'}))];
+ for(const z of zones){
+   const col=z.type==='supply'?'#e69595':'#78c9aa';
+   const y1=y(z.high),y2=y(z.low);
+   if(y2-y1<2){
+     a+='<line x1="'+L+'" x2="'+R+'" y1="'+y1+'" y2="'+y1+'" stroke="'+col+'" stroke-opacity=".8" stroke-dasharray="4 4"/>';
+   }else{
+     a+='<rect x="'+L+'" y="'+y1+'" width="'+(R-L)+'" height="'+(y2-y1)+'" fill="'+col+'" fill-opacity=".23"/>';
+     for(const yy of [y1,y2])a+='<line x1="'+L+'" x2="'+R+'" y1="'+yy+'" y2="'+yy+'" stroke="'+col+'" stroke-opacity=".55" stroke-dasharray="4 4"/>';
+   }
+ }
+ function path(arr,fy){
+   let p='',pen=false;
+   arr.forEach((v,i)=>{if(!valid(v)){pen=false;return}p+=(pen?'L':'M')+x(i).toFixed(2)+' '+fy(v).toFixed(2)+' ';pen=true});
+   return p;
+ }
+ // Fill each contiguous segment separately; never bridge missing sessions.
+ for(let i=0;i<n;){
+   if(!valid(s.close[i])){i++;continue}
+   const st=i;while(i<n&&valid(s.close[i]))i++;
+   const en=i-1;
+   let p='M'+x(st)+' '+pb;
+   for(let j=st;j<=en;j++)p+=' L'+x(j).toFixed(2)+' '+y(s.close[j]).toFixed(2);
+   p+=' L'+x(en)+' '+pb+' Z';
+   a+='<path d="'+p+'" fill="url(#'+id+')"/>';
+ }
+ a+='<g clip-path="url(#'+id+'c)"><path d="'+path(s.ma200,y)+'" fill="none" stroke="#e3c18b" stroke-width="1.5"/>'+
+ '<path d="'+path(s.ma50,y)+'" fill="none" stroke="#83c8ef" stroke-width="1.5" stroke-dasharray="5 4"/>'+
+ '<path d="'+path(s.close,y)+'" fill="none" stroke="#f7f8fa" stroke-width="'+(large?2.2:1.9)+'" stroke-linejoin="round" stroke-linecap="round"/></g>';
+
+ const placed=[];
+ function pill(cy,label){
+   const w=W-R-3,xx=R+2;
+   cy=Math.max(0,cy);
+   return '<rect x="'+xx+'" y="'+(cy-10)+'" width="'+w+'" height="20" rx="4" fill="#f5f6f3"/>'+text(xx+w/2,cy+3.7,label,'#172331','middle',mobile?10:11,'font-family="ui-monospace,monospace" font-weight="600"');
+ }
+ if(lastY!==null){
+   a+='<circle cx="'+x(n-1)+'" cy="'+lastY+'" r="3.5" fill="#fff" stroke="#243444" stroke-width="1"/>';
+   a+=pill(lastY,fmt(c.close,c));
+ }
+
+ // Position zone labels away from other labels and, where possible, price lines.
+ const fs=mobile?10:12, lh=mobile?19:21;
+ const samples=[];
+ for(let i=0;i<n;i++)for(const k of ['close','ma50','ma200'])if(valid(s[k][i]))samples.push([x(i),y(s[k][i]),k==='close'?1.2:.4]);
+ for(const z of zones){
+   const name=z.type==='supply'?'供给区':'需求区';
+   const main=name+' '+range(z,c), ds=dates(z)+(W<700?'':' 摆动'+(z.type==='supply'?'高点':'低点'));
+   const full=main+'　'+ds;
+   const lines=mobile?[main]:textWidth(full,fs)+14>R-L?[main,ds]:[full];
+   const height=lines.length===1?lh:36;
+   const width=Math.min(R-L,Math.max(...lines.map((t,i)=>textWidth(t,i===0?fs:fs-1)))+14);
+   const y1=y(z.high),y2=y(z.low),mid=(y1+y2)/2;
+   const candidates=[];
+   const ys=[y1-height-3,y2+3,mid-height/2];
+   for(const d of [18,36,54,72,95]){ys.push(y1-height-3-d,y2+3+d)}
+   for(let yi=0;yi<ys.length;yi++){
+     const yy=ys[yi];
+     if(yy<top||yy+height>pb)continue;
+     const maxX=R-width;
+     for(let j=0;j<=12;j++){
+       const xx=L+maxX*j/12;
+       let score=0;
+       for(const b of placed){
+         if(xx<b.x+b.w+5&&xx+width+5>b.x&&yy<b.y+b.h+5&&yy+height+5>b.y)score+=10000;
+       }
+       for(const p of samples)if(p[0]>=xx-1&&p[0]<=xx+width+1&&p[1]>=yy-2&&p[1]<=yy+height+2)score+=p[2]*2;
+       const distance=Math.abs((yy+height/2)-mid);
+       score+=distance*2.2+j*.35;
+       candidates.push({x:xx,y:yy,w:width,h:height,score});
+     }
+   }
+   candidates.sort((p,q)=>p.score-q.score);
+   const b=candidates[0];if(!b)continue;
+   placed.push(b);
+   const col=z.type==='supply'?'#ffc4bd':'#b5ebcf';
+   const center=b.y+b.h/2;
+   if(center<y1-30||center>y2+30){
+     const lx=b.x+8,target=center<mid?y1:y2;
+     a+='<line x1="'+lx+'" x2="'+lx+'" y1="'+center+'" y2="'+target+'" stroke="'+col+'" stroke-opacity=".5"/>';
+   }
+   a+='<g class="zone-label"><title>'+esc(name+' '+range(z,c)+'；'+z.dates.join('、')+'；来自过去收盘拐点')+'</title><rect x="'+b.x+'" y="'+b.y+'" width="'+b.w+'" height="'+b.h+'" rx="3" fill="#14202d" fill-opacity=".84"/>';
+   lines.forEach((t,i)=>{
+     const size=i===0?fs:fs-1;
+     const yy=lines.length===1?b.y+b.h/2+size*.35:b.y+(i===0?14:28);
+     a+=text(b.x+7,yy,t,i===0?col:'#d0d9e1','start',size,'data-fit="'+ (b.w-14).toFixed(1)+'"');
+   });
+   a+='</g>';
+ }
+
+ a+=text(L,bottom-0,'日线 RSI(14)','#dce4eb','start',12,'font-weight="600"');
+ a+=text(L+94,bottom,'Wilder · '+c.id,'#bfccd8','start',11);
+ for(const t of [0,30,50,70,100]){
+   const yy=ry(t);
+   if(t!==0&&t!==100)a+='<line x1="'+L+'" x2="'+R+'" y1="'+yy+'" y2="'+yy+'" stroke="#fff" stroke-opacity="'+(t===50?.25:.35)+'" '+(t===50?'':'stroke-dasharray="4 4"')+'/>';
+   if(!valid(c.rsi)||Math.abs(yy-ry(c.rsi))>12)a+=text(R+8,yy+3.5,String(t),'#c1ccd7','start',tickSize,'font-family="ui-monospace,monospace"');
+ }
+ a+='<path d="'+path(s.rsi,ry)+'" fill="none" stroke="#e4e9ee" stroke-width="1.5" stroke-linejoin="round"/>';
+ if(valid(c.rsi)){
+   a+='<circle cx="'+x(n-1)+'" cy="'+ry(c.rsi)+'" r="2.8" fill="#fff"/>';
+   a+=pill(ry(c.rsi),rsiFmt(c.rsi));
+ }
+ const ticks=[];
+ let prev='';
+ s.dates.forEach((d,i)=>{const m=d.slice(0,7);if(i>0&&m!==prev)ticks.push(i);prev=m});
+ const want=mobile?4:6;
+ const chosen=[];
+ for(let j=0;j<want;j++){
+   const idx=Math.round(j*(n-1)/(want-1));
+   chosen.push(idx);
+ }
+ chosen.forEach((i,j)=>{
+   const d=s.dates[i];
+   const label=d.slice(2,4)+'/'+d.slice(5,7)+'/'+d.slice(8,10);
+   a+=text(x(i),total-8,label,'#c1ccd7',j===0?'start':j===chosen.length-1?'end':'middle',tickSize);
+ });
+ a+='<line class="cross" x1="0" x2="0" y1="'+top+'" y2="'+rb+'" stroke="#fff" stroke-opacity=".55" visibility="hidden"/><rect class="hit" x="'+L+'" y="'+top+'" width="'+(R-L)+'" height="'+(rb-top)+'" fill="transparent"/></svg><div class="tip"></div>';
+ el.innerHTML=a;
+ const list=el.parentElement.querySelector('.zone-list');
+ if(list){
+   list.innerHTML=mobile?zones.map(z=>'<div class="row"><span style="color:'+(z.type==='supply'?'#ffc4bd':'#b5ebcf')+'">'+(z.type==='supply'?'供给区 ':'需求区 ')+range(z,c)+'</span><span style="text-align:right;color:#d0d9e1">'+esc(dates(z))+' '+(z.type==='supply'?'摆动高点':'摆动低点')+'</span></div>').join(''):'';
+   list.style.display=mobile?'grid':'none';
+ }
+ const svg=el.querySelector('svg'),tip=el.querySelector('.tip'),cross=svg.querySelector('.cross'),hit=svg.querySelector('.hit');
+ el.querySelectorAll('[data-fit]').forEach(t=>{
+   const max=+t.getAttribute('data-fit');
+   if(t.getComputedTextLength()>max){t.setAttribute('textLength',max);t.setAttribute('lengthAdjust','spacingAndGlyphs')}
+ });
+ function move(ev){
+   const rect=svg.getBoundingClientRect(),xx=(ev.clientX-rect.left)*W/rect.width;
+   if(xx<L||xx>R){hide();return}
+   const i=Math.max(0,Math.min(n-1,Math.round((xx-L)/(R-L)*(n-1))));
+   cross.setAttribute('x1',x(i));cross.setAttribute('x2',x(i));cross.setAttribute('visibility','visible');
+   tip.innerHTML=esc(s.dates[i])+'<br>收盘 '+fmt(s.close[i],c)+'<br>50日 '+fmt(s.ma50[i],c)+'<br>200日 '+fmt(s.ma200[i],c)+'<br>RSI '+rsiFmt(s.rsi[i]);
+   tip.style.display='block';
+   const tw=tip.offsetWidth;
+   tip.style.left=Math.max(0,Math.min(W-tw,x(i)+12>W-tw?x(i)-tw-12:x(i)+12))+'px';
+   tip.style.top='8px';
+ }
+ function hide(){tip.style.display='none';cross.setAttribute('visibility','hidden')}
+ hit.addEventListener('pointermove',move);hit.addEventListener('pointerdown',move);
+ hit.addEventListener('pointerleave',hide);
+}
+
+function zoneCell(c){
+ if(!c.available)return '—';
+ const row=(z,name)=>'<div><span style="color:'+(name==='供给'?'#b45353':'#16785b')+'">'+name+'</span> <span style="font-family:var(--mono)">'+range(z,c)+'</span> <span style="color:#58778d;font-size:11px">'+z.dates.map(esc).join(' / ')+'</span></div>';
+ return (c.supply.length?c.supply.map(z=>row(z,'供给')).join(''):'<div>上方无有效供给区</div>')+
+ (c.demand.length?c.demand.map(z=>row(z,'需求')).join(''):'<div>下方无有效需求区</div>');
+}
+function renderTable(){
+ const cols=['标的','收盘','1日','1月','1年','50日均线','200日均线','RSI(14)','供给区 / 需求区及拐点日期'];
+ let h='<thead><tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>';
+ for(const c of D.cards){
+   if(!c.available){
+     h+='<tr><td data-label="标的">'+esc(c.id)+'</td>'+cols.slice(1).map(l=>'<td data-label="'+l+'">—</td>').join('')+'</tr>';continue;
+   }
+   const cells=[
+    '<button class="rowpick" data-pick="'+esc(c.id)+'">'+esc(c.id)+'</button><small>'+esc(c.asof)+(isStale(c)?' · 过期 · '+esc(c.fetched_bj)+' 北京':'')+'</small>',
+    fmt(c.close,c),pct(c.d1),pct(c.m1),pct(c.y1),
+    fmt(c.ma50,c)+'<small>收盘偏离 '+pct(c.dist50)+'</small>',
+    fmt(c.ma200,c)+'<small>收盘偏离 '+pct(c.dist200)+'</small>',
+    rsiFmt(c.rsi),zoneCell(c)
+   ];
+   h+='<tr>'+cells.map((v,i)=>'<td data-label="'+cols[i]+'" class="'+(i>=2&&i<=4?cls(c[['d1','m1','y1'][i-2]]):'')+'">'+v+'</td>').join('')+'</tr>';
+ }
+ $('summary').innerHTML=h+'</tbody>';
+ const c=D.cards.find(c=>c.id===selected);
+ $('bases').textContent=c&&c.available?'涨跌基准：1日 '+c.d1_base+' · 1月 '+c.m1_base+' · 1年 '+c.y1_base:'';
+}
+function renderCharts(){
+ if(!D)return;
+ document.querySelectorAll('[data-chart]').forEach(el=>{
+   const c=D.cards.find(c=>c.id===el.dataset.chart);
+   if(c&&c.available)draw(el,c,el.closest('#large')!==null);
+ });
+}
+function render(){
+ if(!D)return;
+ $('selector').value=selected;
+ const c=D.cards.find(c=>c.id===selected);
+ $('description').textContent=c?(c.id==='QQQ/SPY'?'QQQ/SPY：同一交易日 QQQ 收盘价除以 SPY 收盘价，方向固定。':c.id+'：'+c.title+'的日线收盘走势。'):'';
+ $('large').innerHTML=c?cardHTML(c):'';
+ $('gallery').innerHTML=D.cards.map(c=>'<figure><article class="outer">'+cardHTML(c)+'</article><figcaption><span>'+esc(c.id)+(c.available?' | '+esc(c.state):' | —')+'</span>'+ 
+ '<button class="pick" data-pick="'+esc(c.id)+'">查看大图 ↑</button></figcaption></figure>').join('');
+ renderTable();renderCharts();
+ $('meta').textContent='服务器检查 '+((D.checked_bj)||'—')+' 北京 · 服务器自动刷新';
+}
+function choose(id,scroll){
+ if(!ids.includes(id))return;
+ selected=id;
+ const u=new URL(location.href);u.searchParams.set('symbol',id);history.replaceState(null,'',u);
+ render();
+ if(scroll)$('inspect').scrollIntoView({behavior:'smooth',block:'start'});
+}
+$('selector').addEventListener('change',e=>choose(e.target.value,false));
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)choose(b.dataset.pick,true)});
+for(const [id,single] of [['two',false],['one',true]]){
+ $(id).addEventListener('click',()=>{
+  $('gallery').classList.toggle('single',single);
+  $('two').setAttribute('aria-pressed',String(!single));$('one').setAttribute('aria-pressed',String(single));
+  renderCharts();
+ });
+}
+let loading=false;
+async function load(){
+ if(loading)return;loading=true;
+ try{
+  const r=await fetch('/api/strength',{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const d=await r.json();if(!d.ok)throw new Error(d.error||'数据不可用');
+  D=d;clientFailed=false;render();
+ }catch(e){
+  clientFailed=true;
+  if(D){render();$('meta').textContent='过期 · 页面刷新失败 '+new Date().toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+' 北京'}
+  else{
+   $('large').innerHTML='<div class="glass empty">— 数据暂时不可用</div>';
+   $('meta').textContent='数据加载失败 '+new Date().toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+' 北京';
+  }
+ }finally{loading=false}
+}
+let lastWidth=window.innerWidth,resizeTimer;
+window.addEventListener('resize',()=>{if(window.innerWidth===lastWidth)return;lastWidth=window.innerWidth;clearTimeout(resizeTimer);resizeTimer=setTimeout(renderCharts,120)});
+load();setInterval(load,60000);
+</script>
+</body>
+</html>
